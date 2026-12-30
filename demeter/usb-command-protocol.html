@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>RT1170 USB 命令协议 — 采集控制与 Demeter 寄存器读写</title>
+<style>
+  :root {
+    --fg: #1a1a1a;
+    --muted: #666;
+    --line: #d8d8d8;
+    --accent: #0b5fa5;
+    --bg-soft: #f6f8fa;
+    --op: #7b3fa0;
+    --ok: #1f7a3d;
+    --bad: #b32020;
+    --warn: #8a5a00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    padding: 40px 48px 96px;
+    max-width: 1080px;
+    color: var(--fg);
+    background: #fff;
+    font: 15px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .3px; }
+  h2 {
+    font-size: 20px; margin: 44px 0 14px; padding-bottom: 7px;
+    border-bottom: 2px solid var(--line);
+  }
+  h3 { font-size: 16px; margin: 26px 0 10px; color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 4px; }
+  code, .mono {
+    font-family: "Cascadia Mono", Consolas, "SF Mono", monospace;
+    font-size: 13.5px;
+  }
+  code { background: var(--bg-soft); padding: 1px 5px; border-radius: 3px; }
+  pre {
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px 14px; overflow-x: auto; font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 13px; line-height: 1.6;
+  }
+  table {
+    width: 100%; border-collapse: collapse; margin: 12px 0 18px;
+    font-size: 13.5px;
+  }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--bg-soft); font-weight: 600; white-space: nowrap; }
+  td.mono, th.mono { font-family: "Cascadia Mono", Consolas, monospace; white-space: nowrap; }
+  .op { color: var(--op); font-weight: 700; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .note {
+    border-left: 4px solid var(--accent); background: #f2f7fc;
+    padding: 10px 14px; margin: 14px 0; border-radius: 0 4px 4px 0;
+  }
+  .note.warnbox { border-left-color: var(--warn); background: #fdf8ec; }
+  .note b { color: inherit; }
+
+  /* byte-layout strip */
+  .bytes { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; }
+  .byte {
+    min-width: 74px; padding: 6px 8px; border: 1px solid var(--line);
+    border-radius: 5px; background: var(--bg-soft); text-align: center;
+  }
+  .byte .v {
+    display: block; font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 13.5px; font-weight: 700;
+  }
+  .byte .k { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .byte.op  { background: #f3ecf8; border-color: #d9c6e6; }
+  .byte.st  { background: #eef6ef; border-color: #c8e0cd; }
+  .byte.rep { border-style: dashed; }
+  .legend { font-size: 12.5px; color: var(--muted); margin: -6px 0 16px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 36px 0; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 12.5px; }
+  @media print {
+    body { padding: 0; max-width: none; font-size: 11.5pt; }
+    h2 { page-break-after: avoid; }
+    table, pre { page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<h1>RT1170 USB 命令协议</h1>
+<p class="sub">采集控制 + Demeter 寄存器读写（LPI2C6 / J78）</p>
+<p class="sub">依据源码：<span class="mono">source/usb_cmd.c</span>、<span class="mono">source/usb_cmd.h</span>、<span class="mono">source/i2c_demeter.c</span>、<span class="mono">source/usb_device_bulk.c</span>、<span class="mono">tools/winusb_cmd.py</span> &nbsp;·&nbsp; 2026-11-25</p>
+<p class="sub">更新日期：2026-12-21（补充 <span class="mono">0x04 CFG_REC</span>，含 mask / sample_rate / bits_per_sample；设计新增，固件尚未实现）</p>
+
+<div class="note">
+<b>这份文档是照代码逐字节整理的，用于核对协议本身。</b>
+文中每个字节布局、每个状态码都能在源码里找到对应语句（<b>除 §4.4 CFG_REC 为 2026-12-21 设计新增，尚未实现</b>）。所有报文格式目前仍标注为
+<i>provisional</i>（源码注释原文），还没有对外固化。
+</div>
+
+<!-- ============================================================ -->
+<h2>1. 设备与端点</h2>
+
+<table>
+  <tr><th>项目</th><th>值</th><th>说明</th></tr>
+  <tr><td>VID / PID</td><td class="mono">0x1209 / 0x0101</td><td>pid.codes 开发用 VID</td></tr>
+  <tr><td>USB 速率</td><td>High Speed</td><td>EHCI，BULK 最大包 512 B</td></tr>
+  <tr><td>驱动</td><td>WinUSB.sys</td><td>MS OS 1.0（string 0xEE）+ MS OS 2.0 双套描述符自动绑定，无需 INF</td></tr>
+  <tr><td class="mono">EP 0x81</td><td>BULK IN</td><td><b>音频上行流</b>（现行原始 PCM；新块协议见 <span class="mono">docs/usb-uplink-protocol.html</span>，受 <span class="mono">CFG_REC</span> 配置影响）</td></tr>
+  <tr><td class="mono">EP 0x02</td><td>BULK OUT</td><td><b>命令请求</b>（主机 → 设备）</td></tr>
+  <tr><td class="mono">EP 0x82</td><td>BULK IN</td><td><b>命令应答</b>（设备 → 主机）</td></tr>
+  <tr><td class="mono">EP 0x01</td><td>BULK OUT</td><td>旧命令通道，仍在：转发进同一命令队列，但<b>不产生应答</b>（见 §2.4）</td></tr>
+</table>
+
+<p class="sub">命令端点 0x02 / 0x82 的 wMaxPacketSize 都是 512 B。</p>
+
+<!-- ============================================================ -->
+<h2>2. 报文封装</h2>
+
+<h3>2.1 帧格式</h3>
+
+<div class="bytes">
+  <div class="byte op"><span class="v">op</span><span class="k">1 B</span></div>
+  <div class="byte"><span class="v">payload…</span><span class="k">0 – 511 B</span></div>
+</div>
+<p class="sub">请求帧（主机 → EP 0x02）：总长 1 – 512 B。</p>
+
+<div class="bytes">
+  <div class="byte op"><span class="v">op</span><span class="k">1 B，回显</span></div>
+  <div class="byte st"><span class="v">status</span><span class="k">1 B</span></div>
+  <div class="byte"><span class="v">payload…</span><span class="k">0 – 510 B</span></div>
+</div>
+<p class="sub">应答帧（设备 → EP 0x82）：总长 2 – 512 B。首字节原样回显请求的 op，主机用它配对。</p>
+
+<ul>
+  <li>全部字段<b>小端</b>（16/32/64 位整数）。</li>
+  <li>请求长度 0 或 &gt; 512 的帧直接被丢弃（<span class="mono">UsbCmdPostFrame</span> 返回 false）。</li>
+  <li>应答 payload 超过 510 B 时截断到 510 B。</li>
+</ul>
+
+<h3>2.2 典型时序</h3>
+<pre>主机                                   设备
+ | --- OUT 0x02: [op][payload] ------>  |  EP2 OUT 完成回调（ISR）→ 压入请求队列
+ |                                      |  主循环 UsbCmdPoll(): 取请求 → 执行 → 生成应答
+ | &lt;--- IN  0x82: [op][status][payload] |  USB_BulkCmdSend() 送 EP2 IN
+ |</pre>
+<ul>
+  <li>请求队列深度 <b>2</b>；队列满时新请求被丢弃并计数（可通过 <span class="mono">GET_STATUS</span> 的 <span class="mono">cmd_dropped</span> 看到）。</li>
+  <li>应答槽位 <b>2</b>，但命令层同一时刻只挂 <b>1</b> 个待发应答：先发完上一个应答，才执行下一个请求。<b>应答与请求严格一一对应、顺序不变</b>。</li>
+  <li>主机必须"发一个、收一个"，不能连发多个不读应答。</li>
+</ul>
+
+<h3>2.3 命令表</h3>
+<table>
+  <tr><th>op</th><th>名称</th><th>请求 payload</th><th>用途</th></tr>
+  <tr><td class="mono op">0x01</td><td>ACQ_START</td><td>无</td><td>启动 SAI 采集 + USB 推流</td></tr>
+  <tr><td class="mono op">0x02</td><td>ACQ_STOP</td><td>无</td><td>停止采集 + 推流，清空 ring</td></tr>
+  <tr><td class="mono op">0x03</td><td>GET_STATUS</td><td>无</td><td>28 B 状态快照</td></tr>
+  <tr><td class="mono op">0x04</td><td>CFG_REC</td><td><span class="mono">[mask u32 LE][srate u32 LE][bps u8]</span> 或空（查询）</td><td>配置录音通道掩码 + 采样率 + 每 slot 位宽（<b>设计新增，未实现</b>，见 §4.4）</td></tr>
+  <tr><td class="mono op">0x10</td><td>I2C_WRITE</td><td><span class="mono">[n][reg,val]×n</span></td><td>写 Demeter 寄存器</td></tr>
+  <tr><td class="mono op">0x11</td><td>I2C_READ</td><td><span class="mono">[n][reg]×n</span></td><td>读 Demeter 寄存器</td></tr>
+  <tr><td class="mono op">0x12</td><td>I2C_SCAN</td><td>无</td><td>扫描 0x08 – 0x77 上有哪些从机</td></tr>
+  <tr><td class="mono op">0x7F</td><td>PING</td><td>任意（≤510 B）</td><td>原样回显，链路自检</td></tr>
+</table>
+<p class="sub">未列出的 op → 应答 <span class="mono">[op][0x01]</span>（UNKNOWN_CMD），payload 为空。</p>
+
+<h3>2.4 旧通道 EP 0x01 的差异</h3>
+<div class="note warnbox">
+EP 0x01 收到的帧<b>走完全相同的命令表和执行路径</b>，差别只有一点：<b>不生成应答</b>（静默标志）。
+所以任何命令从 EP1 发都能执行，但主机拿不到结果——设计用途只是兼容旧脚本发单字节 <span class="mono">0x01 / 0x02</span> 启停。
+<b>如果同时用 EP1 和 EP2 发命令，应答只能从 EP2 读，且 EP1 的请求会占用队列：顺序上 EP1 的请求可能先执行。</b>
+</div>
+
+<!-- ============================================================ -->
+<h2>3. 状态码</h2>
+
+<table>
+  <tr><th>值</th><th>名称</th><th>触发条件</th></tr>
+  <tr><td class="mono">0x00</td><td class="ok">OK</td><td>成功</td></tr>
+  <tr><td class="mono">0x01</td><td class="bad">UNKNOWN_CMD</td><td>op 不在命令表里</td></tr>
+  <tr><td class="mono">0x02</td><td class="bad">BAD_STATE</td><td>ACQ_START 时已在采集；ACQ_STOP 时本来就没在采集</td></tr>
+  <tr><td class="mono">0x03</td><td class="bad">BAD_PARAM</td><td>I2C 命令的 <span class="mono">n</span> 为 0、&gt;255，或请求长度不足；CFG_REC 的长度不是 1/10、<span class="mono">mask = 0</span>、<span class="mono">sample_rate</span> 不是 48000/96000/192000 或 <span class="mono">bps</span> 不是 16/24/32</td></tr>
+  <tr><td class="mono">0x04</td><td class="bad">HW_ERROR</td><td>I2C 传输失败（含总线恢复后重试仍失败）；ACQ_START 时 SAI/DMA 启动失败</td></tr>
+  <tr><td class="mono">0x05</td><td class="warn">BUSY</td><td>采集运行中收到 I2C 命令（三者都拒），或收到 CFG_REC 设置请求（查询不受限）</td></tr>
+</table>
+
+<p class="sub">
+注意：<b>0x04 HW_ERROR 是 USB 层的汇总状态</b>，真正的 I2C 失败原因在 payload 里那 2 字节 <span class="mono">status16</span>，见 §5.4。
+</p>
+
+<!-- ============================================================ -->
+<h2>4. 采集控制</h2>
+
+<h3>4.1 <span class="op">0x01</span> ACQ_START</h3>
+<div class="bytes">
+  <div class="byte op"><span class="v">01</span><span class="k">请求</span></div>
+</div>
+<table>
+  <tr><th>应答</th><th>含义</th></tr>
+  <tr><td class="mono">01 00</td><td class="ok">OK — 采集已启动，PCM 开始从 EP 0x81 涌出</td></tr>
+  <tr><td class="mono">01 02</td><td class="bad">BAD_STATE — 已经在采集</td></tr>
+  <tr><td class="mono">01 04</td><td class="bad">HW_ERROR — TX 或 RX DMA 启动失败</td></tr>
+</table>
+<p class="sub">启动成功后设备串口会打印格式与接线提示；DMA 失败时 <span class="mono">last_error</span> 记为 1（TX）或 2（RX）。</p>
+
+<h3>4.2 <span class="op">0x02</span> ACQ_STOP</h3>
+<div class="bytes">
+  <div class="byte op"><span class="v">02</span><span class="k">请求</span></div>
+</div>
+<table>
+  <tr><th>应答</th><th>含义</th></tr>
+  <tr><td class="mono">02 00</td><td class="ok">OK — 已停止，ring 清空</td></tr>
+  <tr><td class="mono">02 02</td><td class="bad">BAD_STATE — 当前没在采集</td></tr>
+</table>
+
+<h3>4.3 <span class="op">0x03</span> GET_STATUS</h3>
+<div class="bytes">
+  <div class="byte op"><span class="v">03</span><span class="k">请求</span></div>
+</div>
+<p class="sub">应答 payload 固定 28 B：</p>
+
+<table>
+  <tr><th>偏移</th><th>长度</th><th>字段</th><th>类型</th><th>含义</th></tr>
+  <tr><td class="mono">0</td><td>1</td><td>acq_state</td><td class="mono">u8</td><td>0 = IDLE，1 = RUNNING（SAI 采集状态）</td></tr>
+  <tr><td class="mono">1</td><td>1</td><td>streaming</td><td class="mono">u8</td><td>0/1，USB BULK IN 推流开关</td></tr>
+  <tr><td class="mono">2 – 3</td><td>2</td><td>reserved</td><td class="mono">u8×2</td><td>恒为 0</td></tr>
+  <tr><td class="mono">4 – 11</td><td>8</td><td>bytes_sent</td><td class="mono">u64 LE</td><td>累计已送到主机的字节数（包住整个上电周期，ACQ_STOP 不清零）</td></tr>
+  <tr><td class="mono">12 – 15</td><td>4</td><td>overruns</td><td class="mono">u32 LE</td><td>ring 溢出丢弃的块数（512 B/块）</td></tr>
+  <tr><td class="mono">16 – 19</td><td>4</td><td>usb_errors</td><td class="mono">u32 LE</td><td>USB 传输错误次数</td></tr>
+  <tr><td class="mono">20 – 23</td><td>4</td><td>cmd_dropped</td><td class="mono">u32 LE</td><td>因请求队列满被丢弃的命令数</td></tr>
+  <tr><td class="mono">24 – 27</td><td>4</td><td>last_error</td><td class="mono">u32 LE</td><td>最近一次采集启动错误：0 = 成功，1 = TX DMA 失败，2 = RX DMA 失败</td></tr>
+</table>
+
+<p class="sub">整帧示例：<span class="mono">03 00 | 00 00 00 00 | 00 00 00 00 00 00 00 00 | …（共 30 B）</span></p>
+
+<h3>4.4 <span class="op">0x04</span> CFG_REC <span class="warn">（2026-12-21 设计新增，固件尚未实现）</span></h3>
+<p class="sub">配置解码录音通道：32 个 TDM slot 中哪些需要录音、输出采样率，以及传给解码器的每 slot 位宽配置。SAI 硬件始终以 32-bit 槽宽抓取原始槽字，解码器按总线协议与这里的配置产生上传 PC 的音频。</p>
+
+<p><b>设置请求</b>（10 B）：</p>
+<div class="bytes">
+  <div class="byte op"><span class="v">04</span><span class="k">op</span></div>
+  <div class="byte st"><span class="v">mask₀</span><span class="k">bit0–7</span></div>
+  <div class="byte st"><span class="v">mask₁</span><span class="k">bit8–15</span></div>
+  <div class="byte st"><span class="v">mask₂</span><span class="k">bit16–23</span></div>
+  <div class="byte st"><span class="v">mask₃</span><span class="k">bit24–31</span></div>
+  <div class="byte st"><span class="v">sr₀</span><span class="k">采样率 L</span></div>
+  <div class="byte st"><span class="v">sr₁</span><span class="k"></span></div>
+  <div class="byte st"><span class="v">sr₂</span><span class="k"></span></div>
+  <div class="byte st"><span class="v">sr₃</span><span class="k">采样率 H</span></div>
+  <div class="byte"><span class="v">bps</span><span class="k">16 / 24 / 32</span></div>
+</div>
+<p class="legend"><span class="mono">mask</span> 为 u32 小端；bit i = 1 表示逻辑通道 i 需要录（bit0–15 = DATA0 slot 0–15，bit16–31 = DATA1 slot 0–15）。<span class="mono">sample_rate</span> 为 u32 小端（Hz），只支持 <b>48000 / 96000 / 192000</b>。<span class="mono">bps</span> 是 <span class="mono">bits_per_sample</span>：每 slot 位宽配置，合法值 16 / 24 / 32。</p>
+
+<p><b>查询请求</b>（1 B，任何状态允许）：</p>
+<div class="bytes">
+  <div class="byte op"><span class="v">04</span><span class="k">op，无 payload</span></div>
+</div>
+
+<p><b>应答</b>：</p>
+<div class="bytes">
+  <div class="byte op"><span class="v">04</span><span class="k">op 回显</span></div>
+  <div class="byte st"><span class="v">00</span><span class="k">OK</span></div>
+  <div class="byte st"><span class="v">mask₀</span><span class="k">当前配置</span></div>
+  <div class="byte st"><span class="v">mask₁</span><span class="k">bit8–15</span></div>
+  <div class="byte st"><span class="v">mask₂</span><span class="k">bit16–23</span></div>
+  <div class="byte st"><span class="v">mask₃</span><span class="k">bit24–31</span></div>
+  <div class="byte st"><span class="v">sr₀</span><span class="k">当前采样率 L</span></div>
+  <div class="byte st"><span class="v">sr₁</span><span class="k"></span></div>
+  <div class="byte st"><span class="v">sr₂</span><span class="k"></span></div>
+  <div class="byte st"><span class="v">sr₃</span><span class="k">采样率 H</span></div>
+  <div class="byte"><span class="v">bps</span><span class="k">当前配置</span></div>
+</div>
+<p class="legend">成功 payload 9 B，回显当前生效配置。失败应答为 <span class="mono">[04][status]</span>（无 payload）。</p>
+
+<table>
+  <tr><th>条件</th><th>返回</th></tr>
+  <tr><td>运行中（acq_state = 1）收到 10 B 设置请求</td><td class="mono warn">0x05 BUSY</td></tr>
+  <tr><td>请求长度既不是 1 也不是 10</td><td class="mono bad">0x03 BAD_PARAM</td></tr>
+  <tr><td><span class="mono">mask == 0</span></td><td class="mono bad">0x03 BAD_PARAM</td></tr>
+  <tr><td><span class="mono">sample_rate</span> 不是 48000 / 96000 / 192000</td><td class="mono bad">0x03 BAD_PARAM</td></tr>
+  <tr><td><span class="mono">bps</span> 不是 16 / 24 / 32</td><td class="mono bad">0x03 BAD_PARAM</td></tr>
+  <tr><td>正常</td><td class="mono ok">0x00 OK</td></tr>
+</table>
+
+<ul>
+  <li>配置保存在 RAM，<b>跨 ACQ_START / ACQ_STOP 保持</b>；掉电复位为默认 <span class="mono">mask = 0xFFFFFFFF</span>、<span class="mono">sample_rate = 48000</span>、<span class="mono">bps = 32</span>（即现有 32ch × 32bit × 48kHz 行为，旧脚本无需配置）。</li>
+  <li>上传音频只含选中通道，按编号升序交错；每采样紧凑小端有符号，字节数 <span class="mono">= bps / 8</span>（24bit = 3 B/采样）。</li>
+  <li>ACQ_START 按当前配置生成上行流信息块（<span class="mono">mask</span>、<span class="mono">sample_rate</span>、<span class="mono">bits_per_sample</span>），见 <span class="mono">docs/usb-uplink-protocol.html</span> §6.1。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2>5. Demeter 寄存器读写</h2>
+
+<h3>5.1 物理层前提</h3>
+<table>
+  <tr><th>项目</th><th>值</th></tr>
+  <tr><td>连接器</td><td>J78 pin 13 = SCL（<span class="mono">GPIO_LPSR_07</span>），pin 14 = SDA（<span class="mono">GPIO_LPSR_06</span>）</td></tr>
+  <tr><td>外设</td><td>LPI2C6，100 kHz（<span class="mono">I2C_DEMETER_BAUD_HZ</span>），引脚低电平超时 1 ms</td></tr>
+  <tr><td>从机地址</td><td>7 位 <b>0x6A</b></td></tr>
+  <tr><td>寄存器模型</td><td>地址 1 B + 值 1 B；<b>无 burst、无自增指针</b></td></tr>
+  <tr><td>读回方式</td><td><b>不支持 repeated-START</b>：读 = 两个独立完整事务</td></tr>
+  <tr><td>上拉</td><td>板上已有 4.7 kΩ（R2044/R2045，经 NTB0102 到 SENSOR_3V3）</td></tr>
+</table>
+
+<pre>写一个寄存器:  START [0x6A+W] [reg] [val] STOP
+读一个寄存器:  START [0x6A+W] [reg] STOP      ← 第 1 个事务：装指针
+               START [0x6A+R] [val] STOP      ← 第 2 个事务：读回来</pre>
+
+<div class="note">
+所以 USB 帧里的 <span class="mono">n</span> 个寄存器 = 线上 <b>n 次独立事务</b>（读是 2n 次）。USB 帧大小只影响包装，不影响总线行为。
+</div>
+
+<h3>5.2 <span class="op">0x10</span> I2C_WRITE</h3>
+
+<div class="bytes">
+  <div class="byte op"><span class="v">10</span><span class="k">op</span></div>
+  <div class="byte"><span class="v">n</span><span class="k">寄存器数</span></div>
+  <div class="byte rep"><span class="v">reg₀</span><span class="k">地址</span></div>
+  <div class="byte rep"><span class="v">val₀</span><span class="k">数据</span></div>
+  <div class="byte rep"><span class="v">…</span><span class="k">共 n 组</span></div>
+  <div class="byte rep"><span class="v">regₙ₋₁</span><span class="k">地址</span></div>
+  <div class="byte rep"><span class="v">valₙ₋₁</span><span class="k">数据</span></div>
+</div>
+<p class="legend">请求总长 = 2 + 2n 字节。n = 1 – 255。</p>
+
+<div class="bytes">
+  <div class="byte op"><span class="v">10</span><span class="k">op 回显</span></div>
+  <div class="byte st"><span class="v">status</span><span class="k">0x00 / 0x04</span></div>
+  <div class="byte st"><span class="v">done</span><span class="k">成功写入数</span></div>
+  <div class="byte st"><span class="v">failedIdx</span><span class="k">0xFF = 全成功</span></div>
+  <div class="byte"><span class="v">st_lo</span><span class="k">status16 L</span></div>
+  <div class="byte"><span class="v">st_hi</span><span class="k">status16 H</span></div>
+</div>
+<p class="legend">应答 payload 恒为 4 字节（<b>成功时也有</b>）。成功时 <span class="mono">done = n</span>、<span class="mono">failedIdx = 0xFF</span>、<span class="mono">status16 = 0x0000</span>。</p>
+
+<p>失败语义：从第一个寄存器开始顺序写，<b>遇到失败立即停止</b>，后面的寄存器不会再碰。</p>
+<ul>
+  <li><span class="mono">done</span> = 成功写好的个数（也是失败寄存器的下标）</li>
+  <li><span class="mono">failedIdx</span> = 失败下标（额外再给一遍，方便主机直接报错）</li>
+  <li>USB 层 status = <span class="mono">0x04 HW_ERROR</span></li>
+</ul>
+
+<h3>5.3 <span class="op">0x11</span> I2C_READ</h3>
+
+<div class="bytes">
+  <div class="byte op"><span class="v">11</span><span class="k">op</span></div>
+  <div class="byte"><span class="v">n</span><span class="k">寄存器数</span></div>
+  <div class="byte rep"><span class="v">reg₀</span><span class="k">地址</span></div>
+  <div class="byte rep"><span class="v">…</span><span class="k">共 n 个</span></div>
+  <div class="byte rep"><span class="v">regₙ₋₁</span><span class="k">地址</span></div>
+</div>
+<p class="legend">请求总长 = 2 + n 字节。n = 1 – 255。</p>
+
+<p><b>成功应答</b>（status = 0x00）：</p>
+<div class="bytes">
+  <div class="byte op"><span class="v">11</span><span class="k">op</span></div>
+  <div class="byte st"><span class="v">00</span><span class="k">status</span></div>
+  <div class="byte st"><span class="v">n</span><span class="k">值个数</span></div>
+  <div class="byte rep"><span class="v">val₀</span><span class="k">数据</span></div>
+  <div class="byte rep"><span class="v">…</span><span class="k">共 n 个</span></div>
+  <div class="byte rep"><span class="v">valₙ₋₁</span><span class="k">数据</span></div>
+</div>
+<p class="legend">payload 长 n+1 字节，<b>按请求里 reg 的顺序</b>排列，不带寄存器地址（主机自己知道发了什么）。</p>
+
+<p><b>失败应答</b>（status = 0x04 HW_ERROR），payload 4 字节：</p>
+<div class="bytes">
+  <div class="byte op"><span class="v">11</span><span class="k">op</span></div>
+  <div class="byte st"><span class="v">04</span><span class="k">status</span></div>
+  <div class="byte st"><span class="v">done</span><span class="k">成功读到数</span></div>
+  <div class="byte st"><span class="v">failedIdx</span><span class="k">失败下标</span></div>
+  <div class="byte"><span class="v">st_lo</span><span class="k">status16 L</span></div>
+  <div class="byte"><span class="v">st_hi</span><span class="k">status16 H</span></div>
+</div>
+<div class="note warnbox">
+失败应答里<b>已读到的值全部丢弃</b>（<span class="mono">done</span> 和 <span class="mono">failedIdx</span> 数值相同，都是失败下标）。
+主机侧只报告"第几个失败"，不会给出前几个读到的值。这是当前实现的取舍，如果核对时希望保留部分结果，需要改代码。
+</div>
+
+<h3>5.4 <span class="op">0x12</span> I2C_SCAN</h3>
+
+<div class="bytes">
+  <div class="byte op"><span class="v">12</span><span class="k">请求，无 payload</span></div>
+</div>
+
+<div class="bytes">
+  <div class="byte op"><span class="v">12</span><span class="k">op</span></div>
+  <div class="byte st"><span class="v">00</span><span class="k">status</span></div>
+  <div class="byte st"><span class="v">m</span><span class="k">应答地址数</span></div>
+  <div class="byte rep"><span class="v">addr₀</span><span class="k">7 位地址</span></div>
+  <div class="byte rep"><span class="v">…</span><span class="k">共 m 个，升序</span></div>
+</div>
+<p class="legend">探测范围 0x08 – 0x77（112 个地址），只做地址 ACK/NAK 判断，不读写任何寄存器。</p>
+
+<p>应答只会是两种：
+  <span class="mono">12 00 …</span>（OK，m 可以为 0），或
+  <span class="mono">12 05</span>（BUSY，采集运行中）。
+</p>
+
+<h3>5.5 失败原因 <span class="mono">status16</span></h3>
+<p>SDK <span class="mono">status_t</span> 原值，16 位，小端。常见值：</p>
+<table>
+  <tr><th>值</th><th>宏</th><th>含义</th></tr>
+  <tr><td class="mono">0x0384</td><td class="mono">kStatus_LPI2C_Busy</td><td>总线被占用（BBF 置位、没有传输在跑）；常出现在 Demeter 拽住 SDA 之后</td></tr>
+  <tr><td class="mono">0x0386</td><td class="mono">kStatus_LPI2C_Nak</td><td>从机 NAK（地址或数据阶段）</td></tr>
+  <tr><td class="mono">0x0387</td><td class="mono">kStatus_LPI2C_FifoError</td><td>TX/RX FIFO 下溢或上溢</td></tr>
+  <tr><td class="mono">0x0389</td><td class="mono">kStatus_LPI2C_ArbitrationLost</td><td>仲裁丢失</td></tr>
+  <tr><td class="mono">0x038B</td><td class="mono">kStatus_LPI2C_Timeout</td><td>等待标志超时（SCL/SDA 被拉低超过 pin-low 超时）</td></tr>
+</table>
+
+<div class="note">
+<b>主机看到的 status16 是"两次尝试之后"的结果。</b>固件在任一次传输失败时会自动做一次总线恢复
+（GPIO12 接管引脚 → 一个 STOP → 最多 9 个 SCL 脉冲 → 一个 STOP → 引脚交回 LPI2C6 并重初始化），然后<b>重试一次</b>。
+只有重试也失败，才把第二次的 status16 回给主机。
+<br><br>
+副作用：<b>0x12 扫描时，每个不应答的地址都会触发一次恢复流程</b>（探测失败即传输失败）。112 个地址里通常只有 1–2 个应答，
+所以一次扫描要跑 110 次左右的恢复。主机端超时必须覆盖这段时间（<span class="mono">winusb_cmd.py</span> 自动把扫描超时抬到 5 s）。
+</div>
+
+<h3>5.6 与采集的互斥</h3>
+<div class="note warnbox">
+<b>采集运行中（acq_state = 1），0x10 / 0x11 / 0x12 一律返回 <span class="mono">BUSY (0x05)</span>。</b>
+原因：I2C 传输是阻塞式的，一批 200 个寄存器要 500 ms 量级，会把主循环卡住足以让 24 MB 的 PCM ring 溢出。
+要读写寄存器，先发 <span class="mono">0x02 ACQ_STOP</span>。
+</div>
+
+<h3>5.7 容量边界</h3>
+<ul>
+  <li><span class="mono">n ≤ 255</span>（<span class="mono">USB_CMD_I2C_MAX_REGISTERS</span>）。主机工具按 255 自动拆帧。</li>
+  <li>I2C_WRITE 在 n = 255 时请求帧正好 512 B = 命令端点的最大包长（上限即端点上限）。</li>
+  <li>I2C_READ 在 n = 255 时应答帧 258 B，远未到 512 B 上限。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2>6. <span class="op">0x7F</span> PING</h2>
+<div class="bytes">
+  <div class="byte op"><span class="v">7F</span><span class="k">op</span></div>
+  <div class="byte rep"><span class="v">任意</span><span class="k">≤ 510 B</span></div>
+</div>
+<p>应答 = <span class="mono">7F 00</span> + 原样回显的 payload（超长截断到 510 B）。状态恒为 OK。
+用途：确认命令通道活着 —— 这是 I2C 出问题时唯一能立即验证固件没挂死的手段。</p>
+
+<!-- ============================================================ -->
+<h2>7. 完整示例</h2>
+
+<h3>7.1 启动采集</h3>
+<pre>OUT 0x02:  01
+IN  0x82:  01 00</pre>
+
+<h3>7.2 查状态</h3>
+<pre>OUT 0x02:  03
+IN  0x82:  03 00
+           00 00 00 00                          acq=IDLE, streaming=0, reserved
+           00 00 00 00 00 00 00 00              bytes_sent = 0
+           00 00 00 00                          overruns = 0
+           00 00 00 00                          usb_errors = 0
+           00 00 00 00                          cmd_dropped = 0
+           00 00 00 00                          last_error = 0</pre>
+
+<h3>7.3 写两个寄存器（0x10 = 0x01，0x11 = 0x80）</h3>
+<pre>OUT 0x02:  10 02 10 01 11 80
+IN  0x82:  10 00 02 FF 00 00
+                    ^^  ^^  ^^^^^
+                    |   |   status16 = 0x0000（成功）
+                    |   failedIdx = 0xFF（全成功）
+                    done = 2 个</pre>
+
+<h3>7.4 写入失败（第一个寄存器就失败，原因是 Busy）</h3>
+<pre>OUT 0x02:  10 02 10 01 11 80
+IN  0x82:  10 04 00 00 84 03
+                  ^^  ^^  ^^^^^
+                  |   |   status16 = 0x0384 kStatus_LPI2C_Busy
+                  |   failedIdx = 0（第 0 个寄存器失败）
+                  done = 0
+
+（恢复 + 重试一次都没成功，才这样回）</pre>
+
+<h3>7.5 读两个寄存器</h3>
+<pre>OUT 0x02:  11 02 10 11
+IN  0x82:  11 00 02 A5 5A
+                        ^^  ^^
+                        |   reg 0x11 = 0x5A
+                        reg 0x10 = 0xA5</pre>
+<p class="sub">线上实际发生 4 次事务：写 0x10 指针、读 0x10、写 0x11 指针、读 0x11。</p>
+
+<h3>7.6 扫描总线</h3>
+<pre>OUT 0x02:  12
+IN  0x82:  12 00 02 18 6A      ← 0x18 和 0x6A 应答，0x6A 是 Demeter</pre>
+
+<h3>7.7 配置录音通道（设计新增，未实现）</h3>
+<pre>选择 ch0–15 录音、48000 Hz、24 bit：
+OUT 0x02:  04 FF FF 00 00 80 BB 00 00 18
+IN  0x82:  04 00 FF FF 00 00 80 BB 00 00 18   ← 回显 mask = 0x0000FFFF，sample_rate = 48000，bps = 24
+
+查询当前配置：
+OUT 0x02:  04
+IN  0x82:  04 00 FF FF 00 00 80 BB 00 00 18</pre>
+
+<!-- ============================================================ -->
+<h2>8. 主机工具 ↔ 命令对照</h2>
+<table>
+  <tr><th>命令行</th><th>实际发出的请求</th><th>输出</th></tr>
+  <tr><td class="mono">--ping</td><td class="mono">7F 52 54 31 31 37 30 ("RT1170")</td><td>status + echo</td></tr>
+  <tr><td class="mono">--start</td><td class="mono">01</td><td>status</td></tr>
+  <tr><td class="mono">--stop</td><td class="mono">02</td><td>status</td></tr>
+  <tr><td class="mono">--status</td><td class="mono">03</td><td>28 B 逐字段</td></tr>
+  <tr><td class="mono">--cfg-rec 0x0000FFFF,48000,24</td><td class="mono">04 FF FF 00 00 80 BB 00 00 18</td><td>回显当前配置（设计新增，未实现）</td></tr>
+  <tr><td class="mono">--cfg-rec</td><td class="mono">04</td><td>查询当前配置（设计新增，未实现）</td></tr>
+  <tr><td class="mono">--raw &lt;hex&gt;</td><td>原样</td><td>status + payload hex</td></tr>
+  <tr><td class="mono">--i2c-write 0x10=0x01,0x11=0x80</td><td class="mono">10 02 10 01 11 80</td><td>"wrote N register(s)"</td></tr>
+  <tr><td class="mono">--i2c-read 0x10,0x11</td><td class="mono">11 02 10 11</td><td>每行 "reg 0x10 = 0xA5"</td></tr>
+  <tr><td class="mono">--i2c-scan</td><td class="mono">12</td><td>每个 ack 地址一行，0x6A 标注 Demeter</td></tr>
+  <tr><td class="mono">--i2c-write-file [FILE]</td><td>读表格后按 255/帧发 <span class="mono">10</span></td><td>"wrote N register(s)"</td></tr>
+</table>
+<p class="sub">
+工具在发请求前会校验应答首字节是否等于请求 op。<span class="mono">--timeout</span> 默认 500 ms；
+扫描自动抬到 5 s。表格文件默认路径 <span class="mono">tools/demeter_init.txt</span>，格式样例见
+<span class="mono">tools/demeter_init.example.txt</span>。
+</p>
+
+<!-- ============================================================ -->
+<h2>9. 核对时请重点看这几处</h2>
+<ol>
+  <li><b>报文格式仍是 provisional。</b>要不要现在固化（比如加长度字段、加序号、加 CRC）是这个协议还没做的决定。</li>
+  <li><b>I2C_WRITE 成功也回 4 字节。</b>如果希望成功应答为空（2 字节），需要改 <span class="mono">CmdI2cWrite</span>。</li>
+  <li><b>I2C_READ 失败丢弃已读到的值。</b>是否保留部分结果，取决于这个接口以后怎么用。</li>
+  <li><b>扫描对每个 NAK 地址都跑一次总线恢复。</b>功能正确但浪费；如果扫描要频繁用，值得加"探测失败不恢复"的分支。</li>
+  <li><b>I2C 与采集互斥（BUSY）。</b>如果将来要边采集边写寄存器，得把 I2C 改成非阻塞或放到独立任务。</li>
+  <li><b>EP 0x01 静默通道。</b>任何命令从 EP1 发都会执行、但不回应答，与 EP2 共用队列。确认这个后门是否要保留。</li>
+  <li><b>无流控/无重传。</b>请求靠 USB BULK 本身的可靠性，队列深度只有 2，主机必须一问一答。</li>
+  <li><b>CFG_REC 是新设计，尚未实现。</b>当前固件收到 <span class="mono">0x04</span> 会回 <span class="mono">04 01</span>（UNKNOWN_CMD）。实现时同时要接通解码器配置与上行流信息块。</li>
+</ol>
+
+<footer>
+依据源码逐个字段核对：<span class="mono">usb_cmd.c</span>（命令表、各 handler、应答封装）、
+<span class="mono">usb_cmd.h</span>（opcode / 状态码 / 帧上限）、
+<span class="mono">i2c_demeter.c</span>（单寄存器事务与总线恢复）、
+<span class="mono">usb_device_bulk.c</span>（端点、静默通道、应答槽位）、
+<span class="mono">tools/winusb_cmd.py</span>（主机侧打包与拆帧）。
+</footer>
+
+</body>
+</html>

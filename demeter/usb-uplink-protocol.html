@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>RT1170 USB 上行协议 — 音频与事件分流（图文版）</title>
+<style>
+  :root {
+    --fg: #1a1a1a;
+    --muted: #666;
+    --line: #d8d8d8;
+    --accent: #0b5fa5;
+    --bg-soft: #f6f8fa;
+    --audio: #0b5fa5;
+    --event: #8a4d00;
+    --cmd: #7b3fa0;
+    --ok: #1f7a3d;
+    --bad: #b32020;
+    --warn: #8a5a00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    padding: 40px 48px 96px;
+    max-width: 1080px;
+    color: var(--fg);
+    background: #fff;
+    font: 15px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .3px; }
+  h2 {
+    font-size: 20px; margin: 46px 0 14px; padding-bottom: 7px;
+    border-bottom: 2px solid var(--line);
+  }
+  h3 { font-size: 16px; margin: 28px 0 10px; color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 4px; }
+  .tag {
+    display: inline-block; padding: 1px 8px; border-radius: 10px;
+    font-size: 12px; font-weight: 600; vertical-align: 2px;
+  }
+  .tag.audio { background: #e8f1fa; color: var(--audio); }
+  .tag.event { background: #fbf1e3; color: var(--event); }
+  .tag.cmd   { background: #f3ecf8; color: var(--cmd); }
+  code, .mono {
+    font-family: "Cascadia Mono", Consolas, "SF Mono", monospace;
+    font-size: 13.5px;
+  }
+  code { background: var(--bg-soft); padding: 1px 5px; border-radius: 3px; }
+  pre {
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px 14px; overflow-x: auto; font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 13px; line-height: 1.6;
+  }
+  table {
+    width: 100%; border-collapse: collapse; margin: 12px 0 18px;
+    font-size: 13.5px;
+  }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--bg-soft); font-weight: 600; white-space: nowrap; }
+  td.mono, th.mono { font-family: "Cascadia Mono", Consolas, monospace; white-space: nowrap; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .note {
+    border-left: 4px solid var(--accent); background: #f2f7fc;
+    padding: 10px 14px; margin: 14px 0; border-radius: 0 4px 4px 0;
+  }
+  .note.warnbox { border-left-color: var(--warn); background: #fdf8ec; }
+  .note.eventbox { border-left-color: var(--event); background: #fdf6ec; }
+
+  /* ---------- 图示 ---------- */
+  .diagram {
+    margin: 18px 0; padding: 10px 10px 6px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fcfdfe;
+  }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  .cap { font-size: 12.5px; color: var(--muted); text-align: center; margin: 8px 0 4px; }
+  .diagram text { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+
+  /* 字节/字段条形图 */
+  .fieldstrip { display: flex; gap: 2px; margin: 14px 0 4px; align-items: stretch; }
+  .field {
+    border: 1px solid var(--line); border-radius: 4px; padding: 6px 6px;
+    background: var(--bg-soft); font-size: 12.5px; text-align: center;
+    display: flex; flex-direction: column; justify-content: center; min-width: 0;
+  }
+  .field .fname { font-weight: 700; font-family: "Cascadia Mono", Consolas, monospace; }
+  .field .foff  { font-size: 10.5px; color: var(--muted); }
+  .field.b  { background: #eef3fa; border-color: #c9d8ea; }
+  .field.a  { background: #e8f1fa; border-color: #bcd6ee; }
+  .field.e  { background: #fbf1e3; border-color: #e8d3b4; }
+  .field.s  { background: #eef6ef; border-color: #c8e0cd; }
+  .scale {
+    display: flex; justify-content: space-between; font-size: 11px;
+    color: var(--muted); font-family: "Cascadia Mono", Consolas, monospace;
+    margin: 0 2px 14px;
+  }
+  .bits { display: flex; gap: 2px; margin: 10px 0 4px; }
+  .bits .bit {
+    flex: 1; text-align: center; border: 1px solid var(--line); border-radius: 4px;
+    padding: 5px 0; font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px;
+    background: var(--bg-soft);
+  }
+  .bits .bit small { display: block; font-size: 10px; color: var(--muted); font-family: inherit; }
+
+  /* 端点卡片 */
+  .eps { display: grid; grid-template-columns: 130px 1fr 120px; gap: 8px; margin: 14px 0 20px; }
+  .ep {
+    border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px;
+    background: var(--bg-soft); font-size: 13px;
+  }
+  .ep .addr { font-family: "Cascadia Mono", Consolas, monospace; font-weight: 700; font-size: 15px; }
+  .ep .name { color: var(--muted); font-size: 12px; }
+  .ep.audio { border-left: 5px solid var(--audio); background: #f4f9fe; }
+  .ep.event { border-left: 5px solid var(--event); background: #fdf8f0; }
+  .ep.cmd   { border-left: 5px solid var(--cmd);   background: #f9f4fc; }
+  .ep.legacy{ border-left: 5px solid #999;         background: #f7f7f7; }
+
+  /* 目录 */
+  .toc {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 6px 24px; margin: 18px 0 8px; font-size: 13.5px;
+  }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+
+  hr { border: 0; border-top: 1px solid var(--line); margin: 36px 0; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 12.5px; }
+  @media print {
+    body { padding: 0; max-width: none; font-size: 11.5pt; }
+    .diagram { break-inside: avoid; }
+    h2 { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<h1>RT1170 USB 上行协议 — 音频与事件分流</h1>
+<p class="sub">图文版 · 基于 2026-12-02《USB 解码后上行通道设计》 · 统一 48 kHz 帧号时基</p>
+<p class="sub">更新日期：2026-12-21（12 B 块头、删除 flags、CFG_REC 含采样率、事件 subtype、VID 过滤、删除 sample_format）</p>
+<p class="sub">2026-12-22：新增 §4.1 层次关系框图（Session → Sequence → 通用块 → 数据块）</p>
+<p class="sub">关联：命令通道沿用 <code>2026-10-28-usb-command-channel-design.md</code>，信封与既有命令不变；新增 <code>0x04 CFG_REC</code> 配置录音通道（见 <code>docs/usb-command-protocol.html</code> §4.4）。</p>
+
+<div class="toc">
+  <a href="#goals">1. 要解决的三个问题</a>
+  <a href="#topology">2. 整体数据流</a>
+  <a href="#endpoints">3. 端点布局</a>
+  <a href="#timebase">4. 统一时间基</a>
+  <a href="#hierarchy">4.1 层次关系框图</a>
+  <a href="#header">5. 通用块头</a>
+  <a href="#blocks">6. 三种块</a>
+  <a href="#device">7. 设备侧缓冲与发送</a>
+  <a href="#pc">8. PC 端解析</a>
+  <a href="#session">9. 会话生命周期</a>
+  <a href="#accept">10. 验收清单</a>
+  <a href="#risks">11. 风险与处理</a>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="goals">1. 要解决的三个问题</h2>
+
+<p>SAI1 固定以 32-bit 槽宽抓取 Demeter TDM 帧（32 slot × 48kHz）；固件按总线协议与 <code>CFG_REC</code> 配置（录音通道掩码 + 采样率 + 每 slot 位宽）解码后，上行数据分成三类，各有不同的延迟和可靠性要求：</p>
+
+<table>
+  <thead><tr><th>数据</th><th>特征</th><th>丢失策略</th><th>传输方式</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><span class="tag audio">音频</span></td>
+      <td>等时、连续、高吞吐（默认 32ch × 32bit 时 6.144 MB/s）</td>
+      <td>允许丢帧，但必须能发现（帧号缺口）</td>
+      <td>EP1 IN，独立 ring</td>
+    </tr>
+    <tr>
+      <td><span class="tag event">事件</span></td>
+      <td>事件驱动、低吞吐、突发</td>
+      <td>不能悄悄丢（seq + 溢出记录）</td>
+      <td>EP3 IN，独立队列</td>
+    </tr>
+    <tr>
+      <td><span class="tag cmd">命令</span></td>
+      <td>PC 发起、请求/应答</td>
+      <td>USB 层重传</td>
+      <td>EP2 OUT/IN，<b>不改</b></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>四条设计目标：</p>
+<ol>
+  <li>音频与事件<b>独立传输</b>，互不阻塞；</li>
+  <li>所有数据共享同一个 <b>48 kHz 帧号时间基</b>，可按帧对齐；</li>
+  <li>音频流<b>自描述</b>，PC 端能确定性剥头写裸 PCM；</li>
+  <li><b>沿用</b>已上板验证的命令通道（仅新增 <code>CFG_REC</code>）。</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="topology">2. 整体数据流</h2>
+
+<div class="diagram">
+<svg viewBox="0 0 960 300" role="img" aria-label="Demeter、MCU 与 PC 之间的数据流">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0b5fa5"/>
+    </marker>
+    <marker id="arrE" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a4d00"/>
+    </marker>
+    <marker id="arrC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7b3fa0"/>
+    </marker>
+  </defs>
+
+  <!-- Demeter -->
+  <rect x="20" y="80" width="190" height="130" rx="8" fill="#f6f8fa" stroke="#999"/>
+  <text x="115" y="106" text-anchor="middle" font-size="15" font-weight="700">Demeter 监听节点</text>
+  <text x="115" y="128" text-anchor="middle" font-size="12.5" fill="#666">A2B 总线 → TDM</text>
+  <text x="115" y="148" text-anchor="middle" font-size="12.5" fill="#666">TDM 主：出 BCLK / FS</text>
+  <text x="115" y="176" text-anchor="middle" font-size="12" fill="#8a4d00">monitor 模式只能当 master</text>
+
+  <!-- MCU -->
+  <rect x="320" y="30" width="330" height="250" rx="10" fill="#fbfcfe" stroke="#0b5fa5" stroke-width="1.5"/>
+  <text x="485" y="55" text-anchor="middle" font-size="15" font-weight="700" fill="#0b5fa5">RT1170 MCU（M7）</text>
+
+  <rect x="345" y="72" width="140" height="46" rx="6" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="415" y="92" text-anchor="middle" font-size="13" font-weight="600">SAI1 Slave</text>
+  <text x="415" y="108" text-anchor="middle" font-size="11.5" fill="#666">32 slot × 32bit 抓取</text>
+
+  <rect x="345" y="138" width="140" height="46" rx="6" fill="#f3ecf8" stroke="#7b3fa0"/>
+  <text x="415" y="158" text-anchor="middle" font-size="13" font-weight="600">解码器（按帧）</text>
+  <text x="415" y="174" text-anchor="middle" font-size="11.5" fill="#666">总线协议 + CFG_REC</text>
+
+  <rect x="510" y="72" width="118" height="46" rx="6" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="569" y="92" text-anchor="middle" font-size="12.5" font-weight="600">音频 ring</text>
+  <text x="569" y="108" text-anchor="middle" font-size="11" fill="#666">满则丢并计数</text>
+
+  <rect x="510" y="138" width="118" height="46" rx="6" fill="#fbf1e3" stroke="#8a4d00"/>
+  <text x="569" y="158" text-anchor="middle" font-size="12.5" font-weight="600">事件队列</text>
+  <text x="569" y="174" text-anchor="middle" font-size="11" fill="#666">满则丢并计数</text>
+
+  <rect x="345" y="206" width="283" height="46" rx="6" fill="#f3ecf8" stroke="#7b3fa0"/>
+  <text x="486" y="226" text-anchor="middle" font-size="13" font-weight="600">命令层（EP2，已上板验证）</text>
+  <text x="486" y="242" text-anchor="middle" font-size="11.5" fill="#666">PING / ACQ / I2C / CFG_REC</text>
+
+  <!-- PC -->
+  <rect x="740" y="60" width="200" height="200" rx="8" fill="#f6f8fa" stroke="#999"/>
+  <text x="840" y="86" text-anchor="middle" font-size="15" font-weight="700">PC（libusb）</text>
+  <text x="840" y="112" text-anchor="middle" font-size="12.5" fill="#666">音频线程：EP1</text>
+  <text x="840" y="132" text-anchor="middle" font-size="12.5" fill="#666">事件线程：EP3</text>
+  <text x="840" y="152" text-anchor="middle" font-size="12.5" fill="#666">命令工具：EP2</text>
+  <text x="840" y="186" text-anchor="middle" font-size="12" fill="#666">.pcm / .idx / .events.jsonl</text>
+
+  <!-- arrows -->
+  <line x1="210" y1="120" x2="345" y2="95" stroke="#555" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="272" y="98" text-anchor="middle" font-size="11" fill="#555">BCLK/FS + DATA0/1</text>
+  <text x="272" y="112" text-anchor="middle" font-size="11" fill="#555">24.576 MHz TDM</text>
+
+  <line x1="465" y1="161" x2="510" y2="95" stroke="#0b5fa5" stroke-width="1.6" marker-end="url(#arrA)"/>
+  <line x1="465" y1="161" x2="510" y2="161" stroke="#8a4d00" stroke-width="1.6" marker-end="url(#arrE)"/>
+
+  <line x1="628" y1="88" x2="740" y2="88" stroke="#0b5fa5" stroke-width="1.8" marker-end="url(#arrA)"/>
+  <text x="684" y="80" text-anchor="middle" font-size="11" fill="#0b5fa5">EP1 IN 0x81 音频块</text>
+
+  <line x1="628" y1="155" x2="740" y2="155" stroke="#8a4d00" stroke-width="1.8" marker-end="url(#arrE)"/>
+  <text x="684" y="147" text-anchor="middle" font-size="11" fill="#8a4d00">EP3 IN 0x83 事件块</text>
+
+  <line x1="740" y1="222" x2="628" y2="228" stroke="#7b3fa0" stroke-width="1.6" marker-end="url(#arrC)"/>
+  <text x="684" y="218" text-anchor="middle" font-size="11" fill="#7b3fa0">EP2 OUT/IN 命令</text>
+</svg>
+<div class="cap">图 1　Demeter 输出 TDM → MCU 解码 → 音频/事件两条独立上行，命令通道保持原样</div>
+</div>
+
+<div class="note">
+已确认前提：<b>控制事件全部从同一 TDM 帧流中解码得到</b>，帧号天然精确；不存在外部 GPIO/中断的 ISR 取时问题。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="endpoints">3. 端点布局</h2>
+
+<div class="eps">
+  <div class="ep audio"><span class="addr">0x81</span><br><span class="name">EP1 IN · Bulk · 512</span></div>
+  <div class="ep audio"><b>音频流</b> — 块头 + 裸 PCM，设备 → PC</div>
+  <div class="ep audio" style="text-align:center;background:none;border:0">高吞吐</div>
+
+  <div class="ep legacy"><span class="addr">0x01</span><br><span class="name">EP1 OUT · Bulk · 512</span></div>
+  <div class="ep legacy"><b>旧命令</b> <code>0x01</code>/<code>0x02</code> — 保留，不再扩展</div>
+  <div class="ep legacy" style="text-align:center;background:none;border:0">兼容</div>
+
+  <div class="ep cmd"><span class="addr">0x02</span><br><span class="name">EP2 OUT · Bulk · 512</span></div>
+  <div class="ep cmd"><b>命令请求</b> — PC → 设备</div>
+  <div class="ep cmd" style="text-align:center;background:none;border:0">已有</div>
+
+  <div class="ep cmd"><span class="addr">0x82</span><br><span class="name">EP2 IN · Bulk · 512</span></div>
+  <div class="ep cmd"><b>命令应答</b> — 设备 → PC</div>
+  <div class="ep cmd" style="text-align:center;background:none;border:0">已有</div>
+
+  <div class="ep event"><span class="addr">0x83</span><br><span class="name">EP3 IN · Bulk · 512</span></div>
+  <div class="ep event"><b>事件流</b> — 块头 + 事件记录，设备 → PC（<b>新增</b>）</div>
+  <div class="ep event" style="text-align:center;background:none;border:0">低吞吐</div>
+</div>
+
+<p><b>描述符改动</b>（<code>source/usb_device_bulk.c</code>）：</p>
+<ul>
+  <li><code>USB_BULK_CONFIG_TOTAL_LENGTH</code>：<span class="mono">70 → 83</span>（新增 EP3 IN 端点描述符 + HS companion，7 + 6 字节）</li>
+  <li>接口描述符 <code>bNumEndpoints</code>：<span class="mono">4 → 5</span></li>
+  <li>新增 EP3 IN 端点描述符与 HS companion（<code>bMaxBurst = 0</code>）</li>
+  <li><code>USB_DEVICE_CONFIG_ENDPOINTS</code> 保持 <span class="mono">4</span>：索引 0–3 即 EP0–EP3；将来需要 EP4 时再提到 5</li>
+  <li><code>bDeviceClass</code>、MS OS 1.0/2.0 套装、VID/PID、字符串描述符：<b>不改</b></li>
+</ul>
+
+<div class="note">
+2026-10-28 spec §12 曾把"设备主动事件上报"预留在 EP2 IN；本设计把<b>解码产生的事件</b>放到 EP3 IN，EP2 IN 仍只承载命令应答。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="timebase">4. 统一时间基</h2>
+
+<div class="diagram">
+<svg viewBox="0 0 960 250" role="img" aria-label="48kHz 帧号时间轴与块的关系">
+  <defs>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b32020"/>
+    </marker>
+  </defs>
+  <!-- frame ruler -->
+  <text x="20" y="26" font-size="13" font-weight="600" fill="#444">48 kHz 帧时间轴（每帧 20.833 µs）</text>
+  <line x1="40" y1="58" x2="920" y2="58" stroke="#888" stroke-width="1.4"/>
+  <g stroke="#888" stroke-width="1">
+    <line x1="40"  y1="52" x2="40"  y2="64"/><line x1="180" y1="52" x2="180" y2="64"/>
+    <line x1="320" y1="52" x2="320" y2="64"/><line x1="460" y1="52" x2="460" y2="64"/>
+    <line x1="600" y1="52" x2="600" y2="64"/><line x1="740" y1="52" x2="740" y2="64"/>
+    <line x1="880" y1="52" x2="880" y2="64"/>
+  </g>
+  <g font-size="11" fill="#666" text-anchor="middle">
+    <text x="40" y="80">frame 0</text><text x="180" y="80">+F</text>
+    <text x="320" y="80">+2F</text><text x="460" y="80">+3F</text>
+    <text x="600" y="80">+5F（缺口）</text><text x="740" y="80">+6F</text>
+    <text x="880" y="80">+7F</text>
+  </g>
+
+  <!-- audio blocks -->
+  <rect x="40" y="96" width="136" height="44" rx="5" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="108" y="116" text-anchor="middle" font-size="12" font-weight="700" fill="#0b5fa5">seq 1</text>
+  <text x="108" y="131" text-anchor="middle" font-size="10.5" fill="#0b5fa5">frame = 0</text>
+
+  <rect x="180" y="96" width="136" height="44" rx="5" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="248" y="116" text-anchor="middle" font-size="12" font-weight="700" fill="#0b5fa5">seq 2</text>
+  <text x="248" y="131" text-anchor="middle" font-size="10.5" fill="#0b5fa5">frame = F</text>
+
+  <rect x="320" y="96" width="136" height="44" rx="5" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="388" y="116" text-anchor="middle" font-size="12" font-weight="700" fill="#0b5fa5">seq 3</text>
+  <text x="388" y="131" text-anchor="middle" font-size="10.5" fill="#0b5fa5">frame = 2F</text>
+
+  <!-- gap -->
+  <rect x="460" y="96" width="136" height="44" rx="5" fill="#fff" stroke="#b32020" stroke-dasharray="6 4"/>
+  <text x="528" y="115" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b32020">overrun：丢 2 块</text>
+  <text x="528" y="131" text-anchor="middle" font-size="10.5" fill="#b32020">seq 4 缺失</text>
+
+  <rect x="600" y="96" width="136" height="44" rx="5" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="668" y="116" text-anchor="middle" font-size="12" font-weight="700" fill="#0b5fa5">seq 5</text>
+  <text x="668" y="131" text-anchor="middle" font-size="10.5" fill="#0b5fa5">frame = 5F</text>
+
+  <rect x="740" y="96" width="136" height="44" rx="5" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="808" y="116" text-anchor="middle" font-size="12" font-weight="700" fill="#0b5fa5">seq 6</text>
+  <text x="808" y="131" text-anchor="middle" font-size="10.5" fill="#0b5fa5">frame = 6F</text>
+
+  <!-- gap callout -->
+  <line x1="668" y1="140" x2="668" y2="168" stroke="#b32020" stroke-width="1.2" marker-end="url(#arr2)"/>
+  <text x="650" y="186" text-anchor="middle" font-size="11.5" fill="#b32020">frame 3F → 5F（丢帧）· seq 4 缺失（丢块）</text>
+
+  <!-- session line -->
+  <line x1="40" y1="214" x2="920" y2="214" stroke="#ccc" stroke-width="1"/>
+  <text x="20" y="238" font-size="12" fill="#666">ACQ_START：session_id++，frame = 0，两个 pipe 的 seq 都从 0 开始</text>
+</svg>
+<div class="cap">图 2　帧号跟随 SAI 采集时间轴；ring overrun 后帧号直接跳过被丢的帧数，时间轴不压缩</div>
+</div>
+
+<ul>
+  <li>单位：原始 TDM 帧（48 kHz），帧周期 <b>20.833 µs</b>。</li>
+  <li><code>frame: u32</code>，<b>每次 ACQ_START 归零</b>；u32 在 48 kHz 下约 <b>24.8 小时</b>回绕，PC 一律用差值（模 2<sup>32</sup>）比较。</li>
+  <li>会话标识 <code>session_id: u16</code>：上电从 0 开始，每次 ACQ_START 递增，掉电复位。</li>
+  <li>每个 pipe 的 <code>seq: u16</code> 每次 ACQ_START 归零；流信息块占 <code>seq = 0</code>，音频块从 1 开始；按模 2<sup>16</sup> 差值判断丢块。</li>
+  <li>录音配置（<code>CFG_REC</code>）<b>不属于会话</b>：跨 ACQ_START / ACQ_STOP 保持，掉电复位为全选、48 kHz、32bit；ACQ_START 按当前配置生成流信息块。</li>
+  <li><b>丢帧必须表现为帧号缺口</b>：下一块的 <code>frame</code> 直接跳过被丢帧数；不设单独的丢帧标志位。</li>
+  <li>解码后音频无论多少通道、什么采样率，块头里始终是<b>原始 48 kHz 帧号</b>，不是音频采样序号。</li>
+  <li>事件帧号在解码该帧时取得；寄存器事务跨多帧时记录<b>事务起始帧号</b>。</li>
+  <li>不引入墙上时钟；PC 收到第一个块时自行锚定一次即可。</li>
+</ul>
+
+<h3 id="hierarchy">4.1 层次关系：Session、Sequence、通用块、数据块</h3>
+
+<div class="diagram">
+<svg viewBox="0 0 960 580" role="img" aria-label="Session、Sequence、通用块与数据块的从属关系">
+  <defs>
+    <marker id="arrH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#666"/>
+    </marker>
+  </defs>
+
+  <!-- Session：最外层容器 -->
+  <rect x="14" y="14" width="932" height="552" rx="10" fill="#fbfcfe" stroke="#7b3fa0" stroke-width="1.4"/>
+  <text x="32" y="40" font-size="14" font-weight="700" fill="#7b3fa0">Session（一次采集会话）— 从 ACQ_START 到 ACQ_STOP</text>
+  <text x="32" y="60" font-size="11" fill="#555">session_id = n（每次 ACQ_START 递增） · frame：u32 / 48 kHz / 起点 0 · CFG_REC 快照：mask / sample_rate / bits_per_sample</text>
+  <text x="32" y="77" font-size="11" fill="#555">Session 内有两条独立 pipe；每条 pipe 维护自己的 seq 序列，序列中的每个元素是一个块（通用块头 + 数据块）。</text>
+
+  <!-- EP1 pipe / 音频 seq 序列 -->
+  <rect x="32" y="88" width="438" height="118" rx="7" fill="#f4f9fe" stroke="#0b5fa5"/>
+  <text x="46" y="108" font-size="12" font-weight="700" fill="#0b5fa5">EP1 IN 音频 pipe — 独立的 seq 序列</text>
+
+  <rect x="46" y="118" width="108" height="40" rx="5" fill="#eef6ef" stroke="#1f7a3d"/>
+  <text x="100" y="135" text-anchor="middle" font-size="11" font-weight="700" fill="#1f7a3d">流信息块</text>
+  <text x="100" y="150" text-anchor="middle" font-size="8.8" fill="#1f7a3d">type=0x02 · seq=0</text>
+  <line x1="154" y1="138" x2="172" y2="138" stroke="#666" marker-end="url(#arrH)"/>
+
+  <rect x="174" y="118" width="112" height="40" rx="5" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="230" y="135" text-anchor="middle" font-size="11" font-weight="700" fill="#0b5fa5">音频块</text>
+  <text x="230" y="150" text-anchor="middle" font-size="8.8" fill="#0b5fa5">type=0x01 · seq=1</text>
+  <line x1="286" y1="138" x2="304" y2="138" stroke="#666" marker-end="url(#arrH)"/>
+
+  <rect x="306" y="118" width="112" height="40" rx="5" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="362" y="135" text-anchor="middle" font-size="11" font-weight="700" fill="#0b5fa5">音频块</text>
+  <text x="362" y="150" text-anchor="middle" font-size="8.8" fill="#0b5fa5">type=0x01 · seq=2</text>
+  <text x="432" y="143" font-size="13" fill="#888">…</text>
+
+  <text x="46" y="178" font-size="10" fill="#444">seq 属于 pipe 而非块类型：流信息块固定 seq=0，音频块从 seq=1 起。</text>
+  <text x="46" y="195" font-size="10" fill="#444">块丢失 → seq 跳变；帧丢失 → frame 跳变，不设标志位。</text>
+
+  <!-- EP3 pipe / 事件 seq 序列 -->
+  <rect x="490" y="88" width="438" height="118" rx="7" fill="#fdf8f0" stroke="#8a4d00"/>
+  <text x="504" y="108" font-size="12" font-weight="700" fill="#8a4d00">EP3 IN 事件 pipe — 独立的 seq 序列</text>
+
+  <rect x="504" y="118" width="120" height="40" rx="5" fill="#fbf1e3" stroke="#8a4d00"/>
+  <text x="564" y="135" text-anchor="middle" font-size="11" font-weight="700" fill="#8a4d00">事件块</text>
+  <text x="564" y="150" text-anchor="middle" font-size="8.8" fill="#8a4d00">type=0x10 · seq=0</text>
+  <line x1="624" y1="138" x2="642" y2="138" stroke="#666" marker-end="url(#arrH)"/>
+
+  <rect x="644" y="118" width="120" height="40" rx="5" fill="#fbf1e3" stroke="#8a4d00"/>
+  <text x="704" y="135" text-anchor="middle" font-size="11" font-weight="700" fill="#8a4d00">事件块</text>
+  <text x="704" y="150" text-anchor="middle" font-size="8.8" fill="#8a4d00">type=0x10 · seq=1</text>
+  <text x="780" y="143" font-size="13" fill="#888">…</text>
+
+  <text x="504" y="178" font-size="10" fill="#444">事件块按解码帧聚合；同帧可拆多块（frame 相同），不同帧必须分块。</text>
+  <text x="504" y="195" font-size="10" fill="#444">事件溢出用计数与 subtype 0x07 记录表达；EP3 与 EP1 互不阻塞。</text>
+
+  <text x="480" y="230" text-anchor="middle" font-size="12" font-weight="700" fill="#444">从属关系：Session ⊃ Pipe（各自 seq 序列）⊃ 块 ⊃ 数据块（载荷）</text>
+  <text x="910" y="240" text-anchor="end" font-size="10.5" fill="#666">数据块按 type 三选一（互斥）</text>
+
+  <!-- 通用块头 -->
+  <rect x="42" y="248" width="320" height="282" rx="8" fill="#eef3fa" stroke="#0b5fa5"/>
+  <text x="54" y="270" font-size="12.5" font-weight="700" fill="#0b5fa5">通用块头 · 12 字节（所有块共有）</text>
+
+  <g font-size="8.8" text-anchor="middle">
+    <rect x="54"  y="280" width="46" height="32" rx="3" fill="#fff" stroke="#b9cbe2"/>
+    <text x="77"  y="294" font-weight="700">magic</text>
+    <text x="77"  y="306" fill="#666">0 · 2B</text>
+    <rect x="102" y="280" width="34" height="32" rx="3" fill="#fff" stroke="#b9cbe2"/>
+    <text x="119" y="294" font-weight="700">type</text>
+    <text x="119" y="306" fill="#666">2 · 1B</text>
+    <rect x="138" y="280" width="32" height="32" rx="3" fill="#fff" stroke="#b9cbe2"/>
+    <text x="154" y="294" font-weight="700">rsv</text>
+    <text x="154" y="306" fill="#666">3 · 1B</text>
+    <rect x="172" y="280" width="58" height="32" rx="3" fill="#fff" stroke="#b9cbe2"/>
+    <text x="201" y="294" font-weight="700">block_len</text>
+    <text x="201" y="306" fill="#666">4 · 2B</text>
+    <rect x="232" y="280" width="42" height="32" rx="3" fill="#fff" stroke="#b9cbe2"/>
+    <text x="253" y="294" font-weight="700">seq</text>
+    <text x="253" y="306" fill="#666">6 · 2B</text>
+    <rect x="276" y="280" width="66" height="32" rx="3" fill="#fff" stroke="#b9cbe2"/>
+    <text x="309" y="294" font-weight="700">frame</text>
+    <text x="309" y="306" fill="#666">8 · 4B</text>
+  </g>
+
+  <g font-size="10.4" fill="#333">
+    <text x="54" y="338">• magic = 0x55AA（线上字节 AA 55），小端</text>
+    <text x="54" y="357">• type：0x01 音频 / 0x02 流信息 / 0x10 事件</text>
+    <text x="54" y="376">• block_len = 12 + 载荷字节数（整块长度）</text>
+    <text x="54" y="395">• seq：该块在所属 pipe 序列中的位置，从 0 起</text>
+    <text x="54" y="414">• frame：48 kHz 时间轴上的位置</text>
+    <text x="54" y="432">  – 音频 = 载荷首采样帧号；流信息 = 0</text>
+    <text x="54" y="450">  – 事件 = 事件帧号（跨多帧事务取起始帧）</text>
+    <text x="54" y="468">  – 丢帧/丢块由 frame / seq 跳变表达，无标志位</text>
+    <text x="54" y="487">块 = 通用块头 + 数据块（载荷），两者始终一起传输</text>
+  </g>
+
+  <!-- 三个数据块（载荷）示例 -->
+  <rect x="386" y="248" width="530" height="84" rx="8" fill="#f4f9fe" stroke="#0b5fa5"/>
+  <text x="402" y="270" font-size="12.5" font-weight="700" fill="#0b5fa5">数据块 · 音频（type = 0x01）</text>
+  <text x="402" y="291" font-size="10.4" fill="#333">载荷：裸 PCM，紧凑小端有符号；没有通道数/长度字段</text>
+  <text x="402" y="309" font-size="10.4" fill="#333">布局：frames_per_block × popcount(mask) × bps/8 字节（block_len = 12 + 该字节数）</text>
+  <text x="402" y="326" font-size="10.4" fill="#333">通道按 mask bit 升序交错 ch0, ch1, … × frames_per_block 个音频采样帧/块</text>
+
+  <rect x="386" y="342" width="530" height="84" rx="8" fill="#fdf8f0" stroke="#8a4d00"/>
+  <text x="402" y="364" font-size="12.5" font-weight="700" fill="#8a4d00">数据块 · 事件（type = 0x10）</text>
+  <text x="402" y="385" font-size="10.4" fill="#333">载荷：record × N 连续串接到块尾（无 record_count / 逐条 len，解析到 block_len 为止）</text>
+  <text x="402" y="403" font-size="10.4" fill="#333">record = [subtype u8][node u8][data 0~4 B]，data 长度由 subtype 决定</text>
+  <text x="402" y="420" font-size="10.4" fill="#333">同帧可聚合多条记录/多个节点；VID ≠ 1 的 ACK 与 Rd DATA 不生成记录</text>
+
+  <rect x="386" y="436" width="530" height="94" rx="8" fill="#eef6ef" stroke="#1f7a3d"/>
+  <text x="402" y="458" font-size="12.5" font-weight="700" fill="#1f7a3d">数据块 · 流信息（type = 0x02，载荷 13 字节）</text>
+  <text x="402" y="479" font-size="9.8" fill="#333">session_id u16 · frames_per_block u16 · sample_rate u32 · mask u32 · bits_per_sample u8</text>
+  <text x="402" y="497" font-size="10.4" fill="#333">描述本次 Session 的配置快照；PC 必须先收到它，才开始解析音频块</text>
+  <text x="402" y="514" font-size="10.4" fill="#333">固定为 EP1 第一块：seq = 0，frame = 0，block_len = 25 B</text>
+
+  <!-- 块头 + 数据块 = 一个块 -->
+  <g font-size="16" fill="#666" text-anchor="middle">
+    <text x="374" y="295">+</text>
+    <text x="374" y="389">+</text>
+    <text x="374" y="488">+</text>
+  </g>
+</svg>
+<div class="cap">图 3　层次关系：Session 包含 EP1/EP3 两条独立 pipe；每条 pipe 有自己的 seq 序列；序列中的每个元素是一个块，块固定由 12 B 通用块头 + 对应 type 的数据块（载荷）组成</div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="header">5. 通用块头（12 字节，小端）</h2>
+
+<div class="diagram" style="padding:16px 14px 10px">
+  <div class="fieldstrip">
+    <div class="field b" style="flex:2"><span class="fname">magic</span><span class="foff">0 · u16 = 0x55AA</span></div>
+    <div class="field b" style="flex:1"><span class="fname">type</span><span class="foff">2 · u8</span></div>
+    <div class="field b" style="flex:1"><span class="fname">rsv</span><span class="foff">3 · u8 = 0</span></div>
+    <div class="field b" style="flex:2"><span class="fname">block_len</span><span class="foff">4 · u16</span></div>
+    <div class="field b" style="flex:2"><span class="fname">seq</span><span class="foff">6 · u16</span></div>
+    <div class="field b" style="flex:4"><span class="fname">frame</span><span class="foff">8 · u32（48 kHz 帧号）</span></div>
+  </div>
+  <div class="scale"><span>偏移 0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>12</span></div>
+
+  <div style="font-size:12.5px;color:#666;margin:6px 0 2px">原 flags 字段已删除：不设"会话最后一块"标志，收尾由 ACQ_STOP 冲刷 + 应答确定</div>
+</div>
+
+<table>
+  <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">magic</td><td class="mono">u16</td><td><code>0x55AA</code>（线上字节 <code>AA 55</code>）</td></tr>
+    <tr><td class="mono">type</td><td class="mono">u8</td><td><code>0x01</code> 音频，<code>0x02</code> 流信息，<code>0x10</code> 事件</td></tr>
+    <tr><td class="mono">rsv</td><td class="mono">u8</td><td>恒 0，解析器忽略（原 <code>flags</code> 已删除）</td></tr>
+    <tr><td class="mono">block_len</td><td class="mono">u16</td><td>整块字节数（含头），界于 12 与 65535 之间</td></tr>
+    <tr><td class="mono">seq</td><td class="mono">u16</td><td>本 pipe 内逐块递增（模 2<sup>16</sup> 回绕合法）；差值跳变 = 该 pipe 有块丢失</td></tr>
+    <tr><td class="mono">frame</td><td class="mono">u32</td><td>音频 = 载荷第一个采样的帧号；事件 = 事件帧号；流信息 = 0</td></tr>
+  </tbody>
+</table>
+
+<p>规则：每个 pipe 的 <code>seq</code> 独立计数；丢帧不设标志位（<code>frame</code> 跳变表达）；不设"会话最后一块"标志位（<code>ACQ_STOP</code> 先冲刷未发块再在 EP2 回应答，PC 收到应答并读空 EP1 即完成收尾）；每种 <code>type</code> 的块头长度固定 12 字节，载荷布局由 <code>type</code> 定义；未知 <code>type</code> 按 <code>block_len</code> 整块跳过（前向兼容）；字节序一律小端。</p>
+
+<div class="note">
+<b>2026-12-21 精简：</b>删除 <code>hdr_len</code>（头长由 <code>type</code> 固定）、删除整个 <code>flags</code> 字段（丢帧/丢块由 <code>frame</code>、<code>seq</code> 跳变表达；会话收尾由 <code>ACQ_STOP</code> 冲刷 + 应答确定），第 3 字节改为 <code>reserved</code>（恒 0）；<code>seq</code> 由 u32 缩为 u16（只做模 2<sup>16</sup> 差值比较）。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="blocks">6. 三种块</h2>
+
+<table>
+  <thead><tr><th>块</th><th>type</th><th>何时出现</th><th>长度</th><th>关键字段</th></tr></thead>
+  <tbody>
+    <tr><td><b>流信息</b></td><td class="mono">0x02</td><td>每次 ACQ_START 后、音频之前，<b>第一块</b></td><td class="mono">25 B</td><td>mask / 采样率 / 每块帧数 / 位深</td></tr>
+    <tr><td><b>音频</b></td><td class="mono">0x01</td><td>采集期间持续</td><td class="mono">会话内固定</td><td>frame = 首采样帧号；缺帧由 frame 跳变表达</td></tr>
+    <tr><td><b>事件</b></td><td class="mono">0x10</td><td>有事件时，按帧聚合</td><td class="mono">≤ 512 B 建议</td><td>frame = 事件帧号；每条记录含 subtype + node</td></tr>
+  </tbody>
+</table>
+
+<h3>6.1 流信息块（type = 0x02）</h3>
+
+<div class="fieldstrip">
+  <div class="field b" style="flex:12"><span class="fname">通用块头（12 B）</span><span class="foff">seq = 0，frame = 0</span></div>
+  <div class="field s" style="flex:2"><span class="fname">session_id</span><span class="foff">u16</span></div>
+  <div class="field s" style="flex:2"><span class="fname">frames_per_block</span><span class="foff">u16</span></div>
+  <div class="field s" style="flex:4"><span class="fname">sample_rate</span><span class="foff">u32</span></div>
+  <div class="field s" style="flex:4"><span class="fname">mask</span><span class="foff">u32</span></div>
+  <div class="field s" style="flex:1"><span class="fname">bps</span><span class="foff">u8</span></div>
+</div>
+<div class="scale"><span>0</span><span>12</span><span>14</span><span>16</span><span>20</span><span>24</span><span>25</span></div>
+
+<ul>
+  <li><code>block_len = 25</code>，载荷 13 字节；<code>seq = 0</code>、<code>frame = 0</code>。</li>
+  <li><code>mask: u32</code>：录音通道掩码，bit i = 1 表示逻辑通道 i 被录（bit0–15 = DATA0 slot 0–15，bit16–31 = DATA1 slot 0–15）；通道数 <code>channels = popcount(mask)</code>，由 PC 推导。</li>
+  <li><code>frames_per_block</code>：每个音频块包含的音频帧数。</li>
+  <li><code>bits_per_sample</code>（16 / 24 / 32，解码输出每采样位数）。采样格式固定为小端有符号整数（signed int LE），不携带格式字段。</li>
+  <li><code>block_bytes</code>、<code>channels</code>、<code>reserved</code>、<code>first_frame</code> 不再携带：可由公式推导、由 <code>mask</code> 推导或恒为 0。</li>
+</ul>
+
+<div class="note">
+约束：音频块载荷字节数 <code>= frames_per_block × popcount(mask) × bits_per_sample / 8</code>，音频块 <code>block_len = 12 + 载荷字节数</code>，本次会话内固定。<br>
+PC 端必须先收到合法流信息块才开始解析音频；收到前丢弃所有块——这也能避免在 PCM 数据里误锁 <code>magic</code>。<br>
+<code>mask</code>、<code>sample_rate</code> 与 <code>bits_per_sample</code> 来自命令通道的 <code>0x04 CFG_REC</code> 配置（默认全选、48000 Hz、32bit；sample_rate 支持 48000/96000/192000）。
+</div>
+
+<h3>6.2 音频块（type = 0x01）</h3>
+
+<div class="fieldstrip">
+  <div class="field b" style="flex:12"><span class="fname">通用块头（12 B）</span><span class="foff">frame = 载荷首采样帧号</span></div>
+  <div class="field a" style="flex:64"><span class="fname">裸 PCM（选中通道按编号升序交错，紧凑小端）</span><span class="foff">示例 4096 B → 整块 4108 B</span></div>
+</div>
+<div class="scale"><span>0</span><span>12</span><span>整块 4108</span></div>
+
+<ul>
+  <li>PC 剥头后原样落盘，<b>不做重排</b>。</li>
+  <li>每采样紧凑小端有符号：<code>bits_per_sample = 16</code> → 2 B，<code>24</code> → 3 B，<code>32</code> → 4 B；通道顺序 = 被选通道按编号升序（<code>mask</code> bit0 起）。</li>
+  <li><code>block_len = 12 + frames_per_block × popcount(mask) × bits_per_sample / 8</code>，本次会话内固定。</li>
+  <li>相邻块无丢帧时：<code>frame[n+1] = frame[n] + frames_per_block × 48000 / sample_rate</code>；解码保持 48 kHz 时即 <code>+ frames_per_block</code>。</li>
+  <li>ring overrun 时：设备丢弃整块，下一块 <code>frame</code> 跳过被丢帧数；<b>不设丢帧标志位</b>，缺口由 <code>frame</code> 跳变表达。</li>
+  <li>建议块总长<b>不是 512 的整数倍</b>（例如 <code>12 + 4096 = 4108</code>，<code>4108 mod 512 = 12</code>）：末包是短包，主机 URB 通常在块尾结束。但协议不依赖此性质。<br>
+      32ch × 24bit 时每帧 96 B，取 <code>frames_per_block = 42</code> → 载荷 4032 B，整块 <b>4044 B</b>。</li>
+  <li>会话结束：<code>ACQ_STOP</code> 先冲刷 ring/队列中未发完的块（或超时）再在 EP2 回应答；不使用块内标志位。</li>
+</ul>
+
+<h3>6.3 事件块（type = 0x10）</h3>
+
+<div class="fieldstrip">
+  <div class="field b" style="flex:12"><span class="fname">通用块头（12 B）</span><span class="foff">frame = 该批事件共同所在的解码帧号</span></div>
+  <div class="field e" style="flex:30"><span class="fname">record × N（串接到块尾）</span><span class="foff">无 record_count，长度由 subtype 决定</span></div>
+</div>
+<div class="scale"><span>0</span><span>12</span><span>块尾</span></div>
+
+<pre>record × N {              // 无 record_count，解析到 block_len 为止
+    u8  subtype      // 类别 + 方向，见下表
+    u8  node         // A2B 节点号 0..31；本地/不适用填 0xFF
+    u8  data[固定长度] // 长度由 subtype 决定，没有逐记录 len
+}</pre>
+
+<table>
+  <thead><tr><th>subtype</th><th>类别</th><th>方向</th><th>含义</th><th>node</th><th>data 布局</th><th>长度</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">0x01</td><td>寄存器</td><td>写</td><td>寄存器写</td><td>目标节点</td><td class="mono">[u8 reg][u8 value]</td><td class="mono">2 B</td></tr>
+    <tr><td class="mono">0x02</td><td>寄存器</td><td>读</td><td>寄存器读（上报读回值）</td><td>目标节点</td><td class="mono">[u8 reg][u8 value]</td><td class="mono">2 B</td></tr>
+    <tr><td class="mono">0x03</td><td>外设</td><td>写</td><td>外设写</td><td>目标节点</td><td class="mono">[u8 addr][u8 value]</td><td class="mono">2 B</td></tr>
+    <tr><td class="mono">0x04</td><td>外设</td><td>读</td><td>外设读（上报读回值）</td><td>目标节点</td><td class="mono">[u8 addr][u8 value]</td><td class="mono">2 B</td></tr>
+    <tr><td class="mono">0x05</td><td>中断</td><td>—</td><td>中断（IRQNode）</td><td><b>产生中断的节点（IRQNode）</b></td><td>无</td><td class="mono">0 B</td></tr>
+    <tr><td class="mono">0x06</td><td>GPIOOD</td><td>—</td><td>GPIOOD 电平</td><td>节点</td><td class="mono">[u8 states]</td><td class="mono">1 B</td></tr>
+    <tr><td class="mono">0x07</td><td>本地</td><td>—</td><td>事件队列溢出</td><td class="mono">0xFF</td><td class="mono">[u32 dropped_count]</td><td class="mono">4 B</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <b>Node 放在记录里，不放在块头。</b>同一帧内可能同时聚合多个节点的事件，节点信息属于单条记录；解码时已能从 Demeter 96-bit 控制头的 NODE/IRQNODE 或寄存器 <code>0x74 INT_SRC.int_inode</code> 取得。只有一条控制接口，寄存器与外设读写均为 <code>1 B 地址 + 1 B 数据</code>：寄存器用 <code>reg</code>、外设用 <code>addr</code>，不再带总线/从机地址；中断记录不另带 source/level，<code>node</code> 本身就是 IRQNode；GPIOOD 记录用 1 字节位图表示已配置的 8 路 GPIO 高低状态（bit0–7 = GPIO0–7）。<br>
+  记录没有 <code>len</code>：按 subtype 表的固定长度依次切分，解析到 <code>block_len</code> 结束；遇到未知 subtype 时丢弃本块剩余记录（记日志），按 <code>block_len</code> 跳到下一块。<br>
+  <b>VID 过滤：</b>只有 <code>VID = 1</code> 时 <code>ACK</code> 与 <code>Rd DATA</code> 才有效并上传对应事件（寄存器读/外设读的读回值即 Rd DATA）；<code>VID ≠ 1</code> 时直接丢弃，不生成记录、不占用事件队列。
+</div>
+
+<ul>
+  <li><b>不同帧的事件必须放进不同的事件块</b>；一帧内事件更多时拆成多个块，<code>frame</code> 相同。</li>
+  <li>事件队列满时<b>丢弃最新事件</b>并累加计数；恢复空位后尽快发一条 <code>subtype = 0x07</code> 的溢出记录，<code>frame</code> = 检测到溢出的帧号。事件 pipe 的 <code>seq</code> 跳变同样指示丢块。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="device">7. 设备侧缓冲与发送</h2>
+
+<div class="diagram">
+<svg viewBox="0 0 960 270" role="img" aria-label="设备侧模块与数据流">
+  <defs>
+    <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#666"/>
+    </marker>
+  </defs>
+
+  <rect x="30" y="40" width="190" height="70" rx="7" fill="#f3ecf8" stroke="#7b3fa0"/>
+  <text x="125" y="66" text-anchor="middle" font-size="13.5" font-weight="700">解码器（按帧）</text>
+  <text x="125" y="86" text-anchor="middle" font-size="11.5" fill="#666">输出 PCM + 事件 + frame</text>
+
+  <rect x="300" y="20" width="210" height="54" rx="7" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="405" y="42" text-anchor="middle" font-size="12.5" font-weight="700">UsbUplinkAudioPush()</text>
+  <text x="405" y="60" text-anchor="middle" font-size="11" fill="#666">pcm, frames, start_frame</text>
+
+  <rect x="300" y="140" width="210" height="54" rx="7" fill="#fbf1e3" stroke="#8a4d00"/>
+  <text x="405" y="162" text-anchor="middle" font-size="12.5" font-weight="700">UsbUplinkEventPush()</text>
+  <text x="405" y="180" text-anchor="middle" font-size="11" fill="#666">subtype, node, data, frame</text>
+
+  <rect x="570" y="20" width="170" height="54" rx="7" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="655" y="42" text-anchor="middle" font-size="12.5" font-weight="700">音频 ring</text>
+  <text x="655" y="60" text-anchor="middle" font-size="11" fill="#666">6100 × 4108 B ≈ 4.1 s</text>
+
+  <rect x="570" y="140" width="170" height="54" rx="7" fill="#fbf1e3" stroke="#8a4d00"/>
+  <text x="655" y="162" text-anchor="middle" font-size="12.5" font-weight="700">事件队列</text>
+  <text x="655" y="180" text-anchor="middle" font-size="11" fill="#666">8–16 KB</text>
+
+  <rect x="800" y="70" width="130" height="74" rx="7" fill="#f6f8fa" stroke="#555"/>
+  <text x="865" y="96" text-anchor="middle" font-size="12.5" font-weight="700">UsbUplinkPoll()</text>
+  <text x="865" y="114" text-anchor="middle" font-size="11" fill="#666">主循环调用</text>
+  <text x="865" y="130" text-anchor="middle" font-size="11" fill="#666">每端点 1 个在飞</text>
+
+  <line x1="220" y1="62" x2="300" y2="47" stroke="#666" stroke-width="1.4" marker-end="url(#arr3)"/>
+  <line x1="220" y1="88" x2="300" y2="167" stroke="#666" stroke-width="1.4" marker-end="url(#arr3)"/>
+  <line x1="510" y1="47" x2="570" y2="47" stroke="#666" stroke-width="1.4" marker-end="url(#arr3)"/>
+  <line x1="510" y1="167" x2="570" y2="167" stroke="#666" stroke-width="1.4" marker-end="url(#arr3)"/>
+  <line x1="740" y1="47" x2="800" y2="95" stroke="#666" stroke-width="1.4" marker-end="url(#arr3)"/>
+  <line x1="740" y1="167" x2="800" y2="120" stroke="#666" stroke-width="1.4" marker-end="url(#arr3)"/>
+
+  <text x="865" y="200" text-anchor="middle" font-size="12" fill="#0b5fa5">→ EP1 IN（0x81）音频</text>
+  <text x="865" y="220" text-anchor="middle" font-size="12" fill="#8a4d00">→ EP3 IN（0x83）事件</text>
+  <text x="865" y="246" text-anchor="middle" font-size="11" fill="#666">忙时数据留在 ring/队列，poll 重试</text>
+</svg>
+<div class="cap">图 4　解码路径只写入 ring/队列，不阻塞；发送由主循环的 poll 统一推进</div>
+</div>
+
+<ul>
+  <li>SAI 固定以 32-bit 槽宽抓取原始槽字；解码器读取 <code>CFG_REC</code> 的 <code>mask</code> / <code>sample_rate</code> / <code>bits_per_sample</code> 与总线协议，产生最终上传的音频；事件侧仅 <code>VID = 1</code> 的 <code>ACK</code> / <code>Rd DATA</code> 才有效并推入事件队列，其余丢弃。</li>
+  <li>音频 ring 保持"<b>满了丢弃并计数</b>"语义；丢弃产生帧号缺口。</li>
+  <li>事件队列独立（建议 8–16 KB），主循环优先排空；事件生成发生在解码路径上，<b>不允许阻塞解码</b>，满了只能丢弃并计数。</li>
+  <li>每个端点同时只有一个传输在飞；忙时数据留在队列/ring 中，由 <code>UsbUplinkPoll()</code> 重试。</li>
+  <li>流信息块在 ACQ_START 里、ring 复位之后、推流启动之前写入 ring，保证它是主机读到的第一块。</li>
+  <li>新增模块：<code>source/usb_uplink.c/.h</code>（帧化、ring、事件队列、发送）；<code>usb_device_bulk.c</code> 只负责端点与 DMA。</li>
+</ul>
+
+<div class="note">
+<b>音频 ring 布局</b>：每块 = 12 B 头 + 载荷，默认 32ch × 32bit 时载荷 4096 B，共 <b>4108 B</b>（32 帧/块）。当前 SAI DMA 块 16 KB = 4 × 4096，一个 DMA 块可无残留切成 4 个音频块，producer 直接在每段前写头。<br>
+ring 计数单位从 512 B 槽改为 4108 B 记录：<code>USB_RING_BLOCK_COUNT = 6100</code> → <b>25,058,800 B（约 23.9 MiB，约 4.1 s）</b>，仍在 64 MB SDRAM 内。<br>
+若通道数/位深使每帧字节数不能整除 4096（如 32ch × 24bit = 96 B/帧，取 42 帧 = 4032 B 载荷，整块 4044 B），实现改为字节累加器或按会话选择 <code>frames_per_block</code>——协议本身不要求 4 KB 载荷，只要求 <code>block_len</code> 会话内固定且自洽。
+</div>
+
+<!-- ============================================================ -->
+<h2 id="pc">8. PC 端解析</h2>
+
+<div class="diagram">
+<svg viewBox="0 0 960 430" role="img" aria-label="PC 端块解析流程">
+  <defs>
+    <marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+  </defs>
+
+  <rect x="300" y="14" width="360" height="40" rx="6" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="480" y="39" text-anchor="middle" font-size="13">buf += dev.read(EP1, 64 KB)　// 长度任意</text>
+
+  <line x1="480" y1="54" x2="480" y2="78" stroke="#555" marker-end="url(#arr4)"/>
+
+  <rect x="300" y="80" width="360" height="40" rx="6" fill="#f6f8fa" stroke="#555"/>
+  <text x="480" y="105" text-anchor="middle" font-size="13">while len(buf) ≥ 12：解析块头</text>
+
+  <line x1="480" y1="120" x2="480" y2="144" stroke="#555" marker-end="url(#arr4)"/>
+
+  <polygon points="480,146 640,196 480,246 320,196" fill="#fdf8ec" stroke="#8a5a00"/>
+  <text x="480" y="188" text-anchor="middle" font-size="12.5">magic /</text>
+  <text x="480" y="205" text-anchor="middle" font-size="12.5">block_len 合法？</text>
+
+  <line x1="320" y1="196" x2="150" y2="196" stroke="#b32020" marker-end="url(#arr4)"/>
+  <text x="235" y="188" text-anchor="middle" font-size="11.5" fill="#b32020">否</text>
+  <rect x="30" y="172" width="120" height="48" rx="6" fill="#fdeaea" stroke="#b32020"/>
+  <text x="90" y="192" text-anchor="middle" font-size="11.5" fill="#b32020">失步：滑 1 字节</text>
+  <text x="90" y="208" text-anchor="middle" font-size="11.5" fill="#b32020">重新找 magic</text>
+
+  <line x1="480" y1="246" x2="480" y2="270" stroke="#555" marker-end="url(#arr4)"/>
+  <text x="492" y="262" font-size="11.5" fill="#1f7a3d">是</text>
+
+  <polygon points="480,272 620,312 480,352 340,312" fill="#eef6ef" stroke="#1f7a3d"/>
+  <text x="480" y="308" text-anchor="middle" font-size="12.5">len(buf) ≥ block_len？</text>
+
+  <line x1="620" y1="312" x2="740" y2="312" stroke="#8a5a00" marker-end="url(#arr4)"/>
+  <text x="680" y="304" text-anchor="middle" font-size="11.5" fill="#8a5a00">否</text>
+  <rect x="740" y="288" width="150" height="48" rx="6" fill="#fdf8ec" stroke="#8a5a00"/>
+  <text x="815" y="308" text-anchor="middle" font-size="11.5" fill="#8a5a00">半块：break，</text>
+  <text x="815" y="324" text-anchor="middle" font-size="11.5" fill="#8a5a00">等下一次 read</text>
+
+  <line x1="480" y1="352" x2="480" y2="376" stroke="#555" marker-end="url(#arr4)"/>
+  <text x="492" y="368" font-size="11.5" fill="#1f7a3d">是</text>
+
+  <rect x="280" y="378" width="400" height="44" rx="6" fill="#f6f8fa" stroke="#555"/>
+  <text x="480" y="396" text-anchor="middle" font-size="12.5">payload = buf[12 : block_len]</text>
+  <text x="480" y="413" text-anchor="middle" font-size="12.5">按 type 分派 → 处理 → del buf[:block_len]</text>
+</svg>
+<div class="cap">图 5　解析只依赖 block_len；read() 返回多少字节不决定任何事</div>
+</div>
+
+<table>
+  <thead><tr><th>type</th><th>处理</th><th>输出</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">0x02</td><td>解析流信息，建立本次会话格式</td><td>—</td></tr>
+    <tr><td class="mono">0x01</td><td>未收到流信息则丢弃；否则剥头</td><td><code>*.pcm</code> + <code>*.idx</code>（每块一行 JSONL）</td></tr>
+    <tr><td class="mono">0x10</td><td>逐条解析记录（按 subtype 固定长度切分）</td><td><code>*.events.jsonl</code></td></tr>
+  </tbody>
+</table>
+
+<pre>while running:
+    buf += dev.read(EP1, 64 * 1024)        # 长度任意
+
+    while len(buf) >= 12:
+        magic, typ, rsv, blocklen, seq, frame = unpack_hdr(buf)
+
+        if magic != 0x55AA or not (12 <= blocklen <= 65535):
+            del buf[0]                      # 失步：滑 1 字节重找
+            continue
+        if len(buf) < blocklen:
+            break                           # 半块：等下一次 read
+
+        payload = buf[12:blocklen]
+        if typ == 0x02:
+            info = parse_stream_info(payload)   # channels = popcount(mask)
+        elif typ == 0x01:
+            if info is not None:
+                offset = f.tell()
+                f.write(payload)            # 剥头写裸 PCM（紧凑小端）
+                index.append((info.session_id, frame, offset, len(payload)))
+        elif typ == 0x10:
+            for rec in parse_events(payload):   # 按 subtype 固定长度切分
+                events.append((info.session_id if info else 0, frame, rec))
+
+        del buf[:blocklen]</pre>
+
+<ul>
+  <li><b><code>block_len</code> 决定切点，<code>read()</code> 的返回值不决定任何事。</b></li>
+  <li>失步只滑 1 字节，不整段丢弃；重新锁定需要连续通过 magic、长度范围（12..65535）校验。</li>
+  <li>默认<b>不补零</b>：overrun 缺口原样保留在文件里，由索引/事件文件记录帧号跃变；可选 <code>--fill-gaps</code> 按流信息（<code>mask</code>、<code>bits_per_sample</code>）补零。</li>
+  <li>输出文件：<code>*.pcm</code>（裸 PCM，紧凑小端，24bit = 3 B/采样）、<code>*.idx</code>（每块一行 JSONL）、<code>*.events.jsonl</code>（每条事件一行，含 <code>session</code>、<code>frame</code>、<code>subtype</code>、<code>node</code> 及各字段）。</li>
+  <li>EP3 未被读取时，EP1 必须照常工作；两 pipe 由独立线程并发读（libusb）。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="session">9. 会话生命周期</h2>
+
+<div class="diagram">
+<svg viewBox="0 0 960 210" role="img" aria-label="一次采集会话的生命周期">
+  <defs>
+    <marker id="arr5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+  </defs>
+  <line x1="40" y1="100" x2="920" y2="100" stroke="#888" stroke-width="1.5" marker-end="url(#arr5)"/>
+
+  <circle cx="80" cy="100" r="6" fill="#555"/>
+  <text x="80" y="80" text-anchor="middle" font-size="12" font-weight="700">上电</text>
+  <text x="80" y="126" text-anchor="middle" font-size="10.5" fill="#666">session_id = 0</text>
+
+  <circle cx="250" cy="100" r="6" fill="#0b5fa5"/>
+  <text x="250" y="80" text-anchor="middle" font-size="12" font-weight="700">ACQ_START</text>
+  <text x="250" y="126" text-anchor="middle" font-size="10.5" fill="#666">session_id++ / frame=0 / seq=0</text>
+
+  <rect x="330" y="76" width="90" height="48" rx="5" fill="#eef6ef" stroke="#1f7a3d"/>
+  <text x="375" y="96" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1f7a3d">流信息块</text>
+  <text x="375" y="112" text-anchor="middle" font-size="10.5" fill="#1f7a3d">seq 0，第一块</text>
+
+  <rect x="440" y="76" width="230" height="48" rx="5" fill="#e8f1fa" stroke="#0b5fa5"/>
+  <text x="555" y="96" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0b5fa5">音频块 seq 1, 2, 3 …（EP1）</text>
+  <text x="555" y="112" text-anchor="middle" font-size="10.5" fill="#0b5fa5">事件块穿插在 EP3</text>
+
+  <circle cx="760" cy="100" r="6" fill="#b32020"/>
+  <text x="760" y="80" text-anchor="middle" font-size="12" font-weight="700">ACQ_STOP</text>
+  <text x="760" y="126" text-anchor="middle" font-size="10.5" fill="#666">冲刷未完块后应答</text>
+
+  <text x="875" y="80" text-anchor="middle" font-size="11.5" fill="#666">拔插 USB？</text>
+  <text x="875" y="126" text-anchor="middle" font-size="11.5" fill="#666">重新 ACQ_START</text>
+  <text x="875" y="142" text-anchor="middle" font-size="11" fill="#666">session_id 再 +1</text>
+</svg>
+<div class="cap">图 6　会话号与帧号在每次 ACQ_START 重置，PC 依 session_id 区分录音段</div>
+</div>
+
+<ul>
+  <li>流信息块是主机读到的<b>第一块</b>（<code>seq = 0</code>），音频块从 <code>seq = 1</code> 开始。</li>
+  <li>停止时 <code>ACQ_STOP</code> 先冲刷 ring/队列中未发完的块（或超时）再在 EP2 回应答；PC 收到应答并读空 EP1 即完成收尾，不使用块内标志位。</li>
+  <li><code>CFG_REC</code> 配置跨会话保持；ACQ_START 按当前配置生成流信息块，掉电复位为默认全选、48 kHz、32bit。</li>
+  <li>PC 中途接入也能从下一个流信息块开始解析；<code>GET_STATUS</code> 扩展返回流信息属后续项。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="accept">10. 验收清单</h2>
+
+<ol>
+  <li><b>直通一致性</b>：默认配置（<code>mask = 0xFFFFFFFF</code>、<code>bits_per_sample = 32</code>）下，PC 写出的 <code>.pcm</code> 与改造前裸流录制逐字节一致。</li>
+  <li><b>帧号连续性</b>：无丢帧时，<code>.idx</code> 相邻块 <code>frame</code> 差值恒等于 <code>frames_per_block × 48000 / sample_rate</code>；<code>seq</code> 按模 2<sup>16</sup> 连续。</li>
+  <li><b>overrun</b>：暂停 PC 读取超过 ring 时长，新块 <code>frame</code> 跃变（无单独标志位）；文件长度 = 实际收到载荷字节数，没有静默压缩。</li>
+  <li><b>事件对齐</b>：注入已知寄存器/外设写读事务，事件块 <code>frame</code> 与音频中对应位置一致；记录的 <code>node</code>/<code>reg</code>（或 <code>addr</code>）/<code>value</code> 与注入值一致；<code>VID ≠ 1</code> 的 <code>ACK</code>/<code>Rd DATA</code> 不产生记录。</li>
+  <li><b>隔离性</b>：EP3 无人读取时音频录制不受影响；事件溢出计数与 <code>0x07</code> 溢出记录可见。</li>
+  <li><b>会话</b>：拔插 USB 后重新 ACQ_START，<code>session_id</code> 递增、<code>frame</code> 从 0 开始；<code>.idx</code> 不混淆。</li>
+  <li><b>命令通道回归</b>：PING / ACQ / I²C / CFG_REC 全部通过（CFG_REC 默认值、非法参数、运行中 BUSY、1 字节查询见 2026-10-28 spec §6.1；其余依据 2026-10-28 spec 验收项）。</li>
+  <li><b>带宽</b>：默认配置音频 6.144 MB/s 时 overrun = 0；事件突发 1000 条/s 不影响音频连续性。</li>
+  <li><b>枚举</b>：Windows 仍只出现一个 WinUSB 设备；USBView 可见 EP3 IN（<code>0x83</code>）及 companion。</li>
+  <li><b>录音配置</b>：<code>CFG_REC</code> 选择部分 channel 掩码、96000 Hz 与 24bit 后 ACQ_START，流信息块 <code>mask</code>/<code>sample_rate</code>/<code>bits_per_sample</code> 与配置一致；音频块载荷字节数 = <code>frames_per_block × popcount(mask) × bits_per_sample / 8</code>，相邻块 <code>frame</code> 差值 = <code>frames_per_block × 48000 / sample_rate</code>，通道按编号升序，24bit 为 3 字节/采样小端有符号；配置跨会话保持，掉电复位默认值。</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="risks">11. 风险与处理</h2>
+
+<table>
+  <thead><tr><th>风险</th><th>处理</th></tr></thead>
+  <tbody>
+    <tr><td>新增 EP3 导致枚举异常</td><td>描述符照 EP1 写法；USBView 核对；MS OS 套装不动</td></tr>
+    <tr><td>块头插入影响音频实时性</td><td>12 B 块头；默认配置 16 KB DMA 块 → 4 条 4096 B 载荷记录，producer 直接写头，无额外拷贝；验收 1、8 覆盖</td></tr>
+    <tr><td>ring 改为记录后容量/地址变化</td><td>只改 <code>USB_RING_BLOCK_COUNT</code>，基址不变；复核 <code>.map</code> 与 SDRAM 余量</td></tr>
+    <tr><td>通道掩码/位深变化导致每帧字节数不整除 4096</td><td>流信息自描述块长；实现用字节累加器或按会话选择 <code>frames_per_block</code></td></tr>
+    <tr><td><code>seq</code> 改 u16 后回绕</td><td>只做模 2<sup>16</sup> 差值判断；音频块速率远低于回绕风险，事件 pipe 连续读取</td></tr>
+    <tr><td>解码器拿不到绝对帧号</td><td>接口强制传入 <code>start_frame</code>；禁止用"已发送帧数"代替</td></tr>
+    <tr><td>PC 端两 pipe 并发读的库支持</td><td>pyusb + libusb 多线程；受限则事件 pipe 独立进程</td></tr>
+    <tr><td>非 512 整数倍块长的短包行为</td><td>协议不依赖；最坏退化为纯字节缓冲重拼</td></tr>
+    <tr><td>事件速率高于预期</td><td>溢出可观测（<code>0x07</code> + <code>seq</code> 跳变）；必要时按帧合并记录</td></tr>
+  </tbody>
+</table>
+
+<hr>
+<footer>
+  图文版由 <code>docs/superpowers/specs/2026-12-02-usb-decode-uplink-design.md</code> 整理生成 · 更新日期：2026-12-22。
+  命令通道见 <code>docs/usb-command-protocol.html</code>。实现细节以实现计划为准。
+</footer>
+
+</body>
+</html>

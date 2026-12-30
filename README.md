@@ -13,3 +13,12 @@
 
 ## 2. Clymene
 - [2.1 Clymene (H1000) FPGA验证硬件连接设置](/clymene/Clymene%20(H1000)%20FPGA%20setup.md)
+
+## 3. Demeter
+
+> 以下为独立的 HTML 页面（非 Markdown），点击在新标签页打开。
+
+- [3.1 Demeter / A2B 总线协议结构理解图](demeter/protocol_structure.html ':target=_blank')
+- [3.2 RT1170 USB 命令协议 — 采集控制与 Demeter 寄存器读写](demeter/usb-command-protocol.html ':target=_blank')
+- [3.3 RT1170 USB 上行协议 — 音频与事件分流（图文版）](demeter/usb-uplink-protocol.html ':target=_blank')
+- [3.4 Demeter PCM Explorer](demeter/pcm_explorer.html ':target=_blank')

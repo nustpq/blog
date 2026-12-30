@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demeter PCM Explorer</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --ink: #1c2430;
+    --muted: #637083;
+    --line: #dfe4ea;
+    --line2: #eef1f5;
+    --accent: #2f6fdb;
+    --accent-bg: #eaf1fd;
+    --warn: #b4540a;
+    --warn-bg: #fff4e8;
+    --ok: #1d8a4e;
+    --hover: #f3f6fb;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  .btn {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 6px;
+    padding: 5px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #245fc4; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.small { padding: 2px 9px; font-size: 12px; }
+  .btn.ghost { background: transparent; }
+
+  /* ---------- top bar ---------- */
+  #topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+  .brand { font-size: 15px; font-weight: 700; letter-spacing: .2px; }
+  .brand span { color: var(--accent); }
+  .file-btn input { display: none; }
+  .file-info { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 80px; }
+  .file-info b { color: var(--ink); font-weight: 600; }
+  .chk { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; cursor: pointer; user-select: none; }
+
+  #loadBar {
+    height: 22px; position: relative; background: #e9edf3; flex: none;
+    display: none; align-items: center;
+  }
+  #loadBar.on { display: flex; }
+  #loadFill { height: 100%; width: 0%; background: var(--accent); opacity: .25; transition: width .08s linear; }
+  #loadText { position: absolute; left: 10px; top: 0; line-height: 22px; font-size: 12px; color: var(--ink); }
+
+  /* ---------- status bar ---------- */
+  #statusbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 14px;
+    background: #fbfcfe;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+    min-height: 32px;
+    flex-wrap: wrap;
+  }
+  #rowCount { font-weight: 600; white-space: nowrap; }
+  #chips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--accent-bg); color: #1e4d9e;
+    border: 1px solid #c8daf7; border-radius: 12px;
+    padding: 1px 4px 1px 9px; font-size: 12px; white-space: nowrap;
+  }
+  .chip button {
+    border: 0; background: transparent; cursor: pointer;
+    font-size: 14px; line-height: 1; padding: 0 4px; color: #1e4d9e;
+  }
+  .chip button:hover { color: #c0392b; }
+
+  /* ---------- main ---------- */
+  main { flex: 1; display: flex; min-height: 0; }
+  #tablePane { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; }
+  #gridScroll {
+    flex: 1;
+    overflow: auto;
+    background: #fff;
+    position: relative;
+  }
+  #gridInner { position: relative; }
+  #gridHeader {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    height: 30px;
+    background: #eef2f7;
+    border-bottom: 1px solid #cbd3de;
+    box-shadow: 0 1px 3px rgba(20,30,50,.08);
+  }
+  .hcell {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 0 3px 0 7px;
+    border-right: 1px solid #d9dfe8;
+    font-weight: 600;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .hcell:hover { background: #e3eaf4; }
+  .hcell.active { background: var(--accent-bg); color: #1e4d9e; }
+  .hcell .fbtn {
+    border: 0; background: transparent; cursor: pointer;
+    color: #8a96a8; padding: 0 2px; font-size: 10px; line-height: 1;
+  }
+  .hcell.active .fbtn { color: var(--accent); }
+  .hcell:hover .fbtn { color: var(--accent); }
+  #gridBody { position: relative; overflow: hidden; }
+  .grow {
+    position: absolute;
+    left: 0;
+    height: 24px;
+    display: flex;
+    border-bottom: 1px solid var(--line2);
+    background: #fff;
+    font: 12px/24px Consolas, "Cascadia Mono", monospace;
+  }
+  .grow:hover { background: #f4f7fb; }
+  .gcell {
+    flex: none;
+    padding: 0 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-right: 1px solid #f0f2f5;
+    text-align: left;
+  }
+  .gcell.num { text-align: right; }
+  .grow.bad { background: #fff8f1; }
+  .grow.bad:hover { background: #fff1e2; }
+  .grow.bad .gcell { color: #8a4a13; }
+  #emptyHint {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--muted);
+    background: #fff;
+    font-size: 14px;
+    pointer-events: none;
+    text-align: center;
+  }
+  #emptyHint b { color: var(--ink); font-size: 16px; }
+  #emptyHint.hidden { display: none; }
+
+  /* ---------- sidebar ---------- */
+  #side {
+    width: 302px;
+    flex: none;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    overflow-y: auto;
+    padding: 12px 14px 20px;
+  }
+  #side h3 { font-size: 13px; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line2); }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .field input[type=text] {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 12.5px;
+  }
+  .field input[type=text]:focus { outline: 2px solid #b9d1f7; border-color: var(--accent); }
+  .time-row { display: flex; gap: 8px; }
+  .time-row .field { flex: 1; }
+  #wavRangeInfo {
+    font-size: 12px; color: var(--muted);
+    background: #f6f8fb; border: 1px solid var(--line2);
+    border-radius: 6px; padding: 6px 8px; margin-bottom: 10px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    word-break: break-word;
+  }
+  #wavRangeInfo.err { color: var(--warn); background: var(--warn-bg); border-color: #f2d9bd; }
+  .slot-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .slot-head .lbl { font-size: 12px; color: var(--muted); }
+  .slot-head .links { display: flex; gap: 6px; }
+  .slot-head .links button {
+    border: 0; background: transparent; color: var(--accent);
+    cursor: pointer; font-size: 12px; padding: 0;
+  }
+  .slot-head .links button:hover { text-decoration: underline; }
+  #slotGrid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 3px;
+    margin-bottom: 10px;
+  }
+  #slotGrid button {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 4px;
+    padding: 2px 0;
+    font: 11.5px/1.5 Consolas, monospace;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  #slotGrid button:hover { border-color: var(--accent); color: var(--accent); }
+  #slotGrid button.sel { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  #slotGrid button.sel:hover { background: #245fc4; color: #fff; }
+  .opt-row { display: flex; align-items: center; gap: 6px; margin: 6px 0; font-size: 12.5px; }
+  .opt-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink); }
+  .opt-row label.disabled { color: #a7b0bd; cursor: not-allowed; }
+  #wavExport { width: 100%; padding: 7px 0; margin-top: 6px; font-weight: 600; }
+  #wavStatus { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  #wavResult { font-size: 12px; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+  #wavResult a { color: var(--accent); text-decoration: none; word-break: break-all; }
+  #wavResult a:hover { text-decoration: underline; }
+  .help { font-size: 12px; color: var(--muted); margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line2); line-height: 1.65; }
+  .help code { background: #eef2f7; padding: 0 4px; border-radius: 3px; font: 11.5px Consolas, monospace; }
+
+  /* ---------- filter popover ---------- */
+  #filterPopover {
+    position: fixed;
+    z-index: 100;
+    width: 310px;
+    max-height: 440px;
+    background: #fff;
+    border: 1px solid #cbd3de;
+    border-radius: 8px;
+    box-shadow: 0 8px 28px rgba(20,30,50,.18);
+    display: flex;
+    flex-direction: column;
+    font-size: 12.5px;
+    overflow: hidden;
+  }
+  #filterPopover.hidden { display: none; }
+  .pop-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; background: #f0f3f8; border-bottom: 1px solid var(--line);
+    font-weight: 600;
+  }
+  .pop-x { border: 0; background: transparent; font-size: 16px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 3px; }
+  .pop-x:hover { color: var(--ink); }
+  .pop-tabs { display: flex; border-bottom: 1px solid var(--line); flex: none; }
+  .pop-tabs .tab {
+    flex: 1; border: 0; background: #fafbfd; padding: 6px 0;
+    cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent;
+  }
+  .pop-tabs .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: #fff; font-weight: 600; }
+  .pop-body { padding: 9px 10px; overflow-y: auto; flex: 1; min-height: 0; }
+  .pop-search {
+    width: 100%; border: 1px solid var(--line); border-radius: 5px;
+    padding: 4px 7px; margin-bottom: 6px; font-size: 12px;
+  }
+  .pop-list { max-height: 220px; overflow-y: auto; border: 1px solid var(--line2); border-radius: 5px; padding: 2px 0; background: #fcfdfe; }
+  .pop-opt { display: flex; align-items: center; gap: 6px; padding: 2px 8px; cursor: pointer; }
+  .pop-opt:hover { background: var(--hover); }
+  .pop-opt input { margin: 0; flex: none; }
+  .pop-opt .lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Consolas, monospace; font-size: 12px; }
+  .pop-opt .cnt { color: #98a3b3; font-size: 11px; }
+  .pop-btns { display: flex; gap: 10px; margin-top: 5px; font-size: 12px; }
+  .pop-btns button { border: 0; background: transparent; color: var(--accent); cursor: pointer; padding: 0; }
+  .pop-btns button:hover { text-decoration: underline; }
+  .pop-note { color: var(--muted); padding: 8px 2px; line-height: 1.6; }
+  .pop-loading { color: var(--muted); padding: 10px 2px; }
+  .cond-row { display: flex; flex-direction: column; gap: 6px; }
+  .cond-row select, .cond-row input {
+    border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; font-size: 12.5px; width: 100%;
+  }
+  .cond-row .two { display: flex; gap: 6px; align-items: center; }
+  .cond-row .two input { flex: 1; }
+  .pop-err { color: var(--warn); font-size: 12px; min-height: 16px; margin-top: 4px; }
+  .pop-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border-top: 1px solid var(--line); background: #fafbfd; flex: none;
+  }
+  .pop-foot .hint { color: var(--muted); font-size: 11.5px; }
+  @media (max-width: 900px) {
+    main { flex-direction: column; }
+    #side { width: 100%; border-left: 0; border-top: 1px solid var(--line); max-height: 44%; }
+  }
+</style>
+</head>
+<body>
+
+<header id="topbar">
+  <div class="brand">Demeter <span>PCM Explorer</span></div>
+  <label class="btn file-btn">打开 .pcm 文件<input type="file" id="fileInput" accept=".pcm,.PCM"></label>
+  <div class="file-info" id="fileInfo">尚未打开文件 — 选择抓包 .pcm 后自动解码并列出 all_frames 表</div>
+  <label class="chk" title="同 decode_pcm.py --strict：头部 7 条奇偶任一失败即判坏帧（不放过 VID=1 回包）">
+    <input type="checkbox" id="strictChk"> 严格头部奇偶 (--strict)
+  </label>
+</header>
+<div id="loadBar"><div id="loadFill"></div><span id="loadText"></span></div>
+
+<div id="statusbar">
+  <span id="rowCount">0 帧</span>
+  <span id="chips"></span>
+  <button id="clearFilters" class="btn small" disabled>清除全部筛选</button>
+</div>
+
+<main>
+  <section id="tablePane">
+    <div id="gridScroll">
+      <div id="gridInner">
+        <div id="gridHeader"></div>
+        <div id="gridBody"></div>
+      </div>
+    </div>
+    <div id="emptyHint">
+      <b>打开一个 .pcm 抓包文件开始</b>
+      <span>浏览器本地解码（1024 bit/帧，48 kHz，16-bit × 32 slot）<br>无需上传，数据不会离开本机</span>
+    </div>
+  </section>
+
+  <aside id="side">
+    <h3>导出 WAV</h3>
+    <div class="time-row">
+      <div class="field">
+        <label for="wavStart">起始时间 (秒)</label>
+        <input type="text" id="wavStart" placeholder="0.000000" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="wavEnd">结束时间 (秒)</label>
+        <input type="text" id="wavEnd" placeholder="0.000000" autocomplete="off">
+      </div>
+    </div>
+    <div id="wavRangeInfo">打开文件后可输入时间范围（支持 3.734521 或 3.734,521 写法）</div>
+
+    <div class="slot-head">
+      <span class="lbl">slot 通道 <span id="slotCount">(未选)</span></span>
+      <span class="links">
+        <button type="button" id="slotPreset78910">7,8,9,10</button>
+        <button type="button" id="slotAll">全选</button>
+        <button type="button" id="slotNone">清空</button>
+      </span>
+    </div>
+    <div id="slotGrid"></div>
+
+    <div class="opt-row">
+      <label><input type="checkbox" id="wavFillZero" checked> 坏帧填 0（与 decode_pcm.py 一致）</label>
+    </div>
+    <div class="opt-row">
+      <label id="stereoLbl" class="disabled"><input type="checkbox" id="wavStereo" disabled> 两个 slot 合成立体声（左/右）</label>
+    </div>
+    <button id="wavExport" class="btn primary" disabled>导出 WAV</button>
+    <div id="wavStatus"></div>
+    <div id="wavResult"></div>
+
+    <div class="help">
+      <b>筛选：</b>点击表头任意列可打开筛选面板；支持「按值勾选」（唯一值 ≤ 1000）和「条件」（=、≠、&gt;、≥、&lt;、≤、介于、包含等）。多个列的筛选按 AND 组合，可点上方标签的 × 单独移除。<br><br>
+      <b>说明：</b>表格内容与 <code>decode_pcm.py</code> 生成的 <code>all_frames.csv</code> 一致（TIME / FRAME / BAD / CAT / SLOT_FAILS / 帧头字段 / S0–S31）。<br>
+      坏帧（<code>BAD=1</code>）的帧头字段是损坏后的原始位，可能无意义。NOP 帧的 NODE/PER/RW 为无关位。
+    </div>
+  </aside>
+</main>
+
+<div id="filterPopover" class="hidden"></div>
+
+<!-- ============================================================ -->
+<script id="core-script">
+(function () {
+  'use strict';
+
+  const FRAME_BYTES = 128;
+  const DATA_START = 96;
+  const SLOT_W = 18;
+  // R&D 确认：受 Demeter buffer 大小限制，最大 slot 数为 32（slot 0..31）
+  const NSLOTS = 32;
+  const RATE = 48000;
+
+  // ---------- parity tables ----------
+  const P8 = new Uint8Array(256);
+  for (let i = 1; i < 256; i++) P8[i] = P8[i >> 1] ^ (i & 1);
+  const ODD16 = new Uint8Array(65536);
+  const EVEN16 = new Uint8Array(65536);
+  for (let v = 0; v < 65536; v++) {
+    ODD16[v] = P8[(v >> 8) & 0xAA] ^ P8[v & 0xAA];
+    EVEN16[v] = P8[(v >> 8) & 0x55] ^ P8[v & 0x55];
+  }
+
+  // slot k data start bit = 96 + 18k; precompute byte offset & shift
+  const SLOT_BYTE = new Uint8Array(NSLOTS);
+  const SLOT_SH = new Uint8Array(NSLOTS);
+  for (let k = 0; k < NSLOTS; k++) {
+    const i0 = DATA_START + k * SLOT_W;
+    SLOT_BYTE[k] = i0 >> 3;
+    SLOT_SH[k] = 6 - (i0 & 7);
+  }
+
+  // ---------- CRCs (bit-serial, same as decode_pcm.py) ----------
+  function crc8_bits(v, nbits, poly, init) {
+    if (poly === undefined) poly = 0x07;
+    if (init === undefined) init = 0x0D;
+    let crc = init;
+    for (let k = nbits - 1; k >= 0; k--) {
+      const b = ((v >>> k) & 1) ^ ((crc >>> 7) & 1);
+      crc = (crc << 1) & 0xFF;
+      if (b) crc ^= poly;
+    }
+    return crc;
+  }
+  function icrc4_bits(v, nbits, poly, init) {
+    if (poly === undefined) poly = 0x03;
+    if (init === undefined) init = 0x0D;
+    let crc = init;
+    for (let k = nbits - 1; k >= 0; k--) {
+      const b = ((v >>> k) & 1) ^ ((crc >>> 3) & 1);
+      crc = (crc << 1) & 0x0F;
+      if (b) crc ^= poly;
+    }
+    return crc;
+  }
+
+  function slotValue(bytes, frame, k) {
+    const p = frame * FRAME_BYTES + SLOT_BYTE[k];
+    const W = (bytes[p] << 16) | (bytes[p + 1] << 8) | bytes[p + 2];
+    return ((W >>> SLOT_SH[k]) & 0x3FFFF) >> 2;
+  }
+
+  function fmtMicro(micro) {
+    const sec = Math.floor(micro / 1000000);
+    let rem = micro - sec * 1000000;
+    let rs = String(rem);
+    while (rs.length < 6) rs = '0' + rs;
+    return sec + '.' + rs.slice(0, 3) + ',' + rs.slice(3);
+  }
+
+  function frameTimeStr(frame, rate) {
+    if (!rate) rate = RATE;
+    const v = frame / rate;
+    const s = v.toFixed(6);
+    // JS toFixed 对精确的 0.5 末位向上取整，Python %.6f 是 round-half-even。
+    // rate=48000 时：frame/48000 能精确表示（二进制）当且仅当 375 | frame，
+    // 此时等于 m/128（m = frame/375）；m 为奇数时 v*1e6 恰为 x.5 的平局。
+    if (rate === 48000 && frame % 375 === 0) {
+      const m = frame / 375;
+      if (m % 2 === 1) {
+        const fl = Math.floor(v * 1000000);
+        const micro = (fl % 2 === 0) ? fl : fl + 1;
+        return fmtMicro(micro);
+      }
+    }
+    return s.slice(0, s.length - 3) + ',' + s.slice(s.length - 3);
+  }
+
+  // analyze frames [startFrame, endFrame) into preallocated arrays
+  function analyzeChunk(bytes, startFrame, endFrame, out) {
+    const pack = out.pack;
+    const hdrFlags = out.hdrFlags;
+    const slotFails = out.slotFails;
+    for (let f = startFrame; f < endFrame; f++) {
+      const off = f * FRAME_BYTES;
+      const b0 = bytes[off], b1 = bytes[off + 1], b2 = bytes[off + 2],
+            b3 = bytes[off + 3], b4 = bytes[off + 4], b5 = bytes[off + 5],
+            b6 = bytes[off + 6], b7 = bytes[off + 7], b8 = bytes[off + 8],
+            b9 = bytes[off + 9], b10 = bytes[off + 10], b11 = bytes[off + 11];
+
+      // --- header core checks ---
+      let coreFail = 0;
+      if (b0 !== 0x05) coreFail = 1;
+      else if ((b1 >> 6) !== 1) coreFail = 1;
+      else if (crc8_bits(((b1 & 0x0F) << 24) | (b2 << 16) | (b3 << 8) | b4, 28) !== b5) coreFail = 1;
+      else if (crc8_bits(((b6 & 0x3F) << 8) | b7, 14) !== b8) coreFail = 1;
+      else if (icrc4_bits(b9 & 0x7F, 7) !== ((b10 >> 4) & 0xF)) coreFail = 1;
+
+      // --- 7 header parity bits ---
+      const p47 = (b6 >> 7) & 1, p46 = (b6 >> 6) & 1, p23 = (b9 >> 7) & 1;
+      const p11 = (b10 >> 3) & 1, p10 = (b10 >> 2) & 1;
+      const p1 = (b11 >> 1) & 1, p0 = b11 & 1;
+      const oddA = P8[b5 & 0xAA] ^ P8[b4 & 0xAA] ^ P8[b3 & 0xAA] ^ P8[b2 & 0xAA] ^ P8[b1 & 0x0A];
+      const evenA = P8[b5 & 0x55] ^ P8[b4 & 0x55] ^ P8[b3 & 0x55] ^ P8[b2 & 0x55] ^ P8[b1 & 0x05];
+      let parFail = 0;
+      if (p47 !== oddA || p46 !== evenA) parFail = 1;
+      const oddB = oddA ^ P8[b8 & 0xAA] ^ P8[b7 & 0xAA] ^ P8[b6 & 0xAA];
+      const evenB = evenA ^ P8[b8 & 0x55] ^ P8[b7 & 0x55] ^ P8[b6 & 0x55];
+      if (p23 !== oddB) parFail = 1;
+      const oddC = oddB ^ P8[b10 & 0xA0] ^ P8[b9 & 0xAA];
+      const evenC = evenB ^ P8[b10 & 0x50] ^ P8[b9 & 0x55];
+      if (p11 !== oddC || p10 !== evenC) parFail = 1;
+      const oddD = oddC ^ P8[b11 & 0xA8] ^ P8[b10 & 0x0A];
+      const evenD = evenC ^ P8[b11 & 0x54] ^ P8[b10 & 0x05];
+      if (p1 !== oddD || p0 !== evenD) parFail = 1;
+
+      hdrFlags[f] = coreFail | (parFail << 1);
+
+      // --- packed header fields ---
+      pack[f] = ((b1 >> 4) & 3)
+        | ((b1 & 3) << 2)
+        | (((b2 >> 7) & 1) << 4)
+        | (((b2 >> 6) & 1) << 5)
+        | ((b2 & 0x1F) << 6)
+        | (b3 << 11)
+        | (b4 << 19)
+        | (((b6 >> 4) & 3) << 27)
+        | ((b6 & 1) << 29);
+
+      // --- all 32 slot parities ---
+      let fails = 0;
+      for (let k = 0; k < NSLOTS; k++) {
+        const p = off + SLOT_BYTE[k];
+        const W = (bytes[p] << 16) | (bytes[p + 1] << 8) | bytes[p + 2];
+        const s18 = (W >>> SLOT_SH[k]) & 0x3FFFF;
+        const v = s18 >>> 2;
+        if ((s18 & 3) !== ((ODD16[v] << 1) | EVEN16[v])) fails++;
+      }
+      slotFails[f] = fails;
+    }
+  }
+
+  function computeBadCat(pack, hdrFlags, slotFails, n, strict) {
+    const bad = new Uint8Array(n);
+    const cat = new Uint8Array(n); // 0 good, 1 HDR, 2 HDR+SLOT, 3 SLOT
+    for (let f = 0; f < n; f++) {
+      const fl = hdrFlags[f];
+      const coreFail = fl & 1;
+      const parFail = (fl >> 1) & 1;
+      const vid = (pack[f] >>> 29) & 1;
+      const hdrOK = !coreFail && (!parFail || (!strict && vid));
+      const sf = slotFails[f] > 0;
+      if (hdrOK && !sf) {
+        bad[f] = 0; cat[f] = 0;
+      } else {
+        bad[f] = 1;
+        const hdrFail = coreFail || parFail;
+        cat[f] = hdrFail ? (sf ? 2 : 1) : 3;
+      }
+    }
+    return { bad: bad, cat: cat };
+  }
+
+  function analyzeRange(bytes, nframes, strict) {
+    const pack = new Uint32Array(nframes);
+    const hdrFlags = new Uint8Array(nframes);
+    const slotFails = new Uint8Array(nframes);
+    analyzeChunk(bytes, 0, nframes, { pack: pack, hdrFlags: hdrFlags, slotFails: slotFails });
+    const bc = computeBadCat(pack, hdrFlags, slotFails, nframes, !!strict);
+    return { pack: pack, hdrFlags: hdrFlags, slotFails: slotFails, bad: bc.bad, cat: bc.cat };
+  }
+
+  globalThis.PCMCore = {
+    FRAME_BYTES: FRAME_BYTES,
+    DATA_START: DATA_START,
+    SLOT_W: SLOT_W,
+    NSLOTS: NSLOTS,
+    RATE: RATE,
+    SLOT_BYTE: SLOT_BYTE,
+    SLOT_SH: SLOT_SH,
+    ODD16: ODD16,
+    EVEN16: EVEN16,
+    P8: P8,
+    crc8_bits: crc8_bits,
+    icrc4_bits: icrc4_bits,
+    slotValue: slotValue,
+    frameTimeStr: frameTimeStr,
+    analyzeChunk: analyzeChunk,
+    analyzeRange: analyzeRange,
+    computeBadCat: computeBadCat
+  };
+})();
+</script>
+
+<!-- ============================================================ -->
+<script id="ui-script">
+(function () {
+  'use strict';
+  const C = globalThis.PCMCore;
+  const RATE = C.RATE;
+  const NSLOTS = C.NSLOTS;
+  const FRAME_BYTES = C.FRAME_BYTES;
+
+  const ROW_H = 24;
+  const HEADER_H = 30;
+  const NAM_STR = ['NOP', 'Normal', 'Broadcast', 'Discovery'];
+  const CAT_STR = ['', 'HDR', 'HDR+SLOT', 'SLOT'];
+
+  // ---------------- columns ----------------
+  const COLS = [];
+  function addCol(name, kind, width, extra) {
+    const c = { name: name, kind: kind, width: width };
+    if (extra) for (const k in extra) c[k] = extra[k];
+    COLS.push(c);
+  }
+  addCol('TIME', 'time', 110);
+  addCol('FRAME', 'frame', 78);
+  addCol('BAD', 'int', 48);
+  addCol('CAT', 'str', 86);
+  addCol('SLOT_FAILS', 'int', 78);
+  addCol('CNT', 'int', 46);
+  addCol('NAM', 'str', 78);
+  addCol('PER', 'int', 44);
+  addCol('RW', 'int', 44);
+  addCol('NODE', 'int', 52);
+  addCol('ADDRESS', 'hexbyte', 74);
+  addCol('DATA', 'hexbyte', 66);
+  addCol('ACK', 'int', 46);
+  addCol('VID', 'int', 44);
+  for (let k = 0; k < NSLOTS; k++) addCol('S' + k, 'slot', 62, { slot: k });
+  const NCOLS = COLS.length;
+  const TOTAL_W = COLS.reduce((a, c) => a + c.width, 0);
+
+  // ---------------- state ----------------
+  const state = {
+    bytes: null,
+    nframes: 0,
+    pack: null,
+    hdrFlags: null,
+    slotFails: null,
+    bad: null,
+    cat: null,
+    strict: false,
+    filters: new Array(NCOLS).fill(null),
+    filtered: new Uint32Array(0),
+    distinctCache: new Map(),
+    fileName: '',
+    selectedSlots: new Set(),
+    stereo: false,
+    renderPending: false
+  };
+
+  const $ = function (id) { return document.getElementById(id); };
+  const fileInput = $('fileInput');
+  const strictChk = $('strictChk');
+  const fileInfo = $('fileInfo');
+  const loadBar = $('loadBar'), loadFill = $('loadFill'), loadText = $('loadText');
+  const rowCount = $('rowCount'), chipsEl = $('chips'), clearFiltersBtn = $('clearFilters');
+  const gridScroll = $('gridScroll'), gridInner = $('gridInner'),
+        gridHeader = $('gridHeader'), gridBody = $('gridBody');
+  const emptyHint = $('emptyHint');
+  const popover = $('filterPopover');
+  const wavStart = $('wavStart'), wavEnd = $('wavEnd'), wavRangeInfo = $('wavRangeInfo');
+  const slotGrid = $('slotGrid'), slotCountEl = $('slotCount');
+  const wavFillZero = $('wavFillZero'), wavStereo = $('wavStereo'), stereoLbl = $('stereoLbl');
+  const wavExportBtn = $('wavExport'), wavStatus = $('wavStatus'), wavResult = $('wavResult');
+
+  // ---------------- value accessors ----------------
+  function hex2(v) {
+    return (v < 16 ? '0' : '') + v.toString(16).toUpperCase();
+  }
+  function packOf(f) { return state.pack[f] >>> 0; }
+  function slotVal(f, k) { return C.slotValue(state.bytes, f, k); }
+
+  function dispOf(col, f) {
+    const def = COLS[col];
+    switch (def.kind) {
+      case 'time': return C.frameTimeStr(f, RATE);
+      case 'frame': return String(f);
+      case 'hexbyte': {
+        const p = packOf(f);
+        const v = def.name === 'ADDRESS' ? ((p >>> 11) & 0xFF) : ((p >>> 19) & 0xFF);
+        return '0x' + hex2(v);
+      }
+      case 'slot': return String(slotVal(f, def.slot));
+      case 'str': {
+        if (def.name === 'NAM') return NAM_STR[(packOf(f) >>> 2) & 3];
+        if (def.name === 'CAT') return CAT_STR[state.cat[f]];
+        return '';
+      }
+      default: {
+        const p = packOf(f);
+        if (def.name === 'BAD') return String(state.bad[f]);
+        if (def.name === 'SLOT_FAILS') return String(state.slotFails[f]);
+        if (def.name === 'CNT') return String(p & 3);
+        if (def.name === 'PER') return String((p >>> 4) & 1);
+        if (def.name === 'RW') return String((p >>> 5) & 1);
+        if (def.name === 'NODE') return String((p >>> 6) & 0x1F);
+        if (def.name === 'ACK') return String((p >>> 27) & 3);
+        if (def.name === 'VID') return String((p >>> 29) & 1);
+        return '';
+      }
+    }
+  }
+
+  function valOf(col, f) {
+    const def = COLS[col];
+    switch (def.kind) {
+      case 'time': return f / RATE;
+      case 'frame': return f;
+      case 'hexbyte': {
+        const p = packOf(f);
+        return def.name === 'ADDRESS' ? ((p >>> 11) & 0xFF) : ((p >>> 19) & 0xFF);
+      }
+      case 'slot': return slotVal(f, def.slot);
+      case 'str': return dispOf(col, f);
+      default: return Number(dispOf(col, f));
+    }
+  }
+
+  // ---------------- header ----------------
+  function buildHeader() {
+    let html = '';
+    for (let c = 0; c < NCOLS; c++) {
+      const def = COLS[c];
+      html += '<div class="hcell" data-col="' + c + '" style="width:' + def.width + 'px" title="点击筛选 ' + def.name + '">'
+        + '<span>' + def.name + '</span>'
+        + '<button class="fbtn" tabindex="-1" title="筛选">▼</button>'
+        + '</div>';
+    }
+    gridHeader.innerHTML = html;
+    gridInner.style.width = TOTAL_W + 'px';
+  }
+
+  // ---------------- table render (virtual scroll) ----------------
+  function rowHtml(frame, topPx, isBad) {
+    let s = '<div class="grow' + (isBad ? ' bad' : '') + '" style="top:' + topPx + 'px">';
+    for (let c = 0; c < NCOLS; c++) {
+      const def = COLS[c];
+      const numCls = (def.kind === 'int' || def.kind === 'frame' || def.kind === 'slot' || def.kind === 'time') ? ' num' : '';
+      s += '<div class="gcell' + numCls + '" style="width:' + def.width + 'px">' + dispOf(c, frame) + '</div>';
+    }
+    return s + '</div>';
+  }
+
+  const MAX_SCROLL_H = 16000000; // 浏览器最大元素高度约 17–33M px，超过则按比例压缩滚动条
+
+  function render() {
+    state.renderPending = false;
+    const list = state.filtered;
+    if (!state.bytes) { gridBody.style.height = '0px'; gridBody.innerHTML = ''; return; }
+    const naturalH = list.length * ROW_H;
+    const scaled = naturalH > MAX_SCROLL_H;
+    const virtualH = scaled ? MAX_SCROLL_H : naturalH;
+    gridBody.style.height = virtualH + 'px';
+    const st = gridScroll.scrollTop;
+    const viewH = Math.max(0, gridScroll.clientHeight - HEADER_H);
+    let first, last, positions = null;
+    if (!scaled) {
+      first = Math.floor(st / ROW_H);
+      last = Math.ceil((st + viewH) / ROW_H);
+      first = Math.max(0, first - 6);
+      last = Math.min(list.length, last + 6);
+      if (last <= first) { gridBody.innerHTML = ''; return; }
+      const parts = [];
+      for (let i = first; i < last; i++) {
+        parts.push(rowHtml(list[i], i * ROW_H, state.bad[list[i]] === 1));
+      }
+      gridBody.innerHTML = parts.join('');
+    } else {
+      const viewRows = Math.ceil(viewH / ROW_H) + 1;
+      const maxTopRow = Math.max(0, list.length - viewRows);
+      const maxSt = Math.max(1, virtualH - viewH);
+      const frac = Math.min(1, Math.max(0, st / maxSt));
+      const topRow = Math.round(frac * maxTopRow);
+      let layerTop = Math.min(st, virtualH - viewRows * ROW_H);
+      if (layerTop < 0) layerTop = 0;
+      first = Math.max(0, topRow - 4);
+      last = Math.min(list.length, topRow + viewRows + 4);
+      if (last <= first) { gridBody.innerHTML = ''; return; }
+      const parts = [];
+      for (let i = first; i < last; i++) {
+        const topPx = layerTop + (i - topRow) * ROW_H;
+        parts.push(rowHtml(list[i], topPx, state.bad[list[i]] === 1));
+      }
+      gridBody.innerHTML = parts.join('');
+    }
+
+    // filter dropdown indicator on header
+    for (let c = 0; c < NCOLS; c++) {
+      const el = gridHeader.children[c];
+      if (!el) continue;
+      const active = state.filters[c] !== null;
+      if (active !== el.classList.contains('active')) el.classList.toggle('active', active);
+    }
+  }
+
+  function scheduleRender() {
+    if (state.renderPending) return;
+    state.renderPending = true;
+    requestAnimationFrame(render);
+  }
+
+  // ---------------- filtering ----------------
+  const NUM_OPS = ['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'between'];
+  const STR_OPS = ['eq', 'ne', 'contains', 'notcontains', 'empty', 'notempty'];
+  const OP_LABEL = {
+    eq: '=', ne: '≠', gt: '>', ge: '≥', lt: '<', le: '≤', between: '介于',
+    contains: '包含', notcontains: '不包含', empty: '为空', notempty: '不为空'
+  };
+  const NUM_OPS_LABEL = { eq: '等于', ne: '不等于', gt: '大于', ge: '大于等于', lt: '小于', le: '小于等于', between: '介于' };
+  const STR_OPS_LABEL = { eq: '等于', ne: '不等于', contains: '包含', notcontains: '不包含', empty: '为空', notempty: '不为空' };
+
+  function isNumericKind(kind) {
+    return kind === 'time' || kind === 'frame' || kind === 'int' || kind === 'hexbyte' || kind === 'slot';
+  }
+
+  function makePredicate(col, filter) {
+    const def = COLS[col];
+    const num = isNumericKind(def.kind);
+    if (filter.type === 'set') {
+      const set = filter.keys;
+      if (num) return function (f) { return set.has(valOf(col, f)); };
+      return function (f) { return set.has(valOf(col, f)); };
+    }
+    const op = filter.op;
+    let a = filter.a, b = filter.b;
+    if (num) {
+      const na = Number(a), nb = Number(b);
+      switch (op) {
+        case 'eq': return function (f) { return valOf(col, f) === na; };
+        case 'ne': return function (f) { return valOf(col, f) !== na; };
+        case 'gt': return function (f) { return valOf(col, f) > na; };
+        case 'ge': return function (f) { return valOf(col, f) >= na; };
+        case 'lt': return function (f) { return valOf(col, f) < na; };
+        case 'le': return function (f) { return valOf(col, f) <= na; };
+        case 'between':
+          const lo = Math.min(na, nb), hi = Math.max(na, nb);
+          return function (f) { const v = valOf(col, f); return v >= lo && v <= hi; };
+      }
+    } else {
+      const sa = String(a);
+      switch (op) {
+        case 'eq': return function (f) { return valOf(col, f) === sa; };
+        case 'ne': return function (f) { return valOf(col, f) !== sa; };
+        case 'contains': return function (f) { return String(valOf(col, f)).indexOf(sa) !== -1; };
+        case 'notcontains': return function (f) { return String(valOf(col, f)).indexOf(sa) === -1; };
+        case 'empty': return function (f) { return String(valOf(col, f)) === ''; };
+        case 'notempty': return function (f) { return String(valOf(col, f)) !== ''; };
+      }
+    }
+    return function () { return true; };
+  }
+
+  function filterText(col, filter) {
+    const def = COLS[col];
+    if (filter.type === 'set') {
+      const keys = Array.from(filter.keys);
+      if (keys.length === 0) return def.name + ' = (空集)';
+      if (keys.length <= 4) {
+        const labels = keys.map(function (k) {
+          if (def.kind === 'hexbyte') return '0x' + hex2(Number(k));
+          return String(k);
+        });
+        return def.name + ' ∈ {' + labels.join(', ') + '}';
+      }
+      return def.name + ' ∈ ' + keys.length + ' 项';
+    }
+    const op = OP_LABEL[filter.op] || filter.op;
+    if (filter.op === 'empty' || filter.op === 'notempty') return def.name + ' ' + op;
+    if (filter.op === 'between') return def.name + ' ' + op + ' ' + filter.a + ' ~ ' + filter.b;
+    let av = String(filter.a);
+    if (def.kind === 'hexbyte') av = '0x' + hex2(Number(av));
+    return def.name + ' ' + op + ' ' + av;
+  }
+
+  function applyFilters() {
+    const n = state.nframes;
+    if (!state.bytes || n === 0) {
+      state.filtered = new Uint32Array(0);
+      updateStatus();
+      render();
+      return;
+    }
+    const active = [];
+    for (let c = 0; c < NCOLS; c++) {
+      if (state.filters[c] !== null) active.push(makePredicate(c, state.filters[c]));
+    }
+    if (active.length === 0) {
+      const all = new Uint32Array(n);
+      for (let i = 0; i < n; i++) all[i] = i;
+      state.filtered = all;
+    } else {
+      const out = new Uint32Array(n);
+      let cnt = 0;
+      for (let f = 0; f < n; f++) {
+        let ok = true;
+        for (let j = 0; j < active.length; j++) {
+          if (!active[j](f)) { ok = false; break; }
+        }
+        if (ok) out[cnt++] = f;
+      }
+      state.filtered = out.subarray(0, cnt);
+    }
+    updateStatus();
+    gridScroll.scrollTop = 0;
+    render();
+  }
+
+  function updateStatus() {
+    const total = state.nframes;
+    const shown = state.filtered.length;
+    rowCount.textContent = state.bytes ? ('显示 ' + shown.toLocaleString() + ' / ' + total.toLocaleString() + ' 帧') : '0 帧';
+    let html = '';
+    let any = false;
+    for (let c = 0; c < NCOLS; c++) {
+      const flt = state.filters[c];
+      if (!flt) continue;
+      any = true;
+      html += '<span class="chip">' + escapeHtml(filterText(c, flt))
+        + '<button data-col="' + c + '" title="移除筛选">×</button></span>';
+    }
+    chipsEl.innerHTML = html;
+    clearFiltersBtn.disabled = !any;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // ---------------- distinct values ----------------
+  function buildDistinct(col) {
+    const def = COLS[col];
+    if (def.kind === 'time' || def.kind === 'frame') {
+      return { tooMany: true, note: '该列唯一值过多（每帧不同），请切到「条件」筛选。' };
+    }
+    const n = state.nframes;
+    const map = new Map();
+    for (let f = 0; f < n; f++) {
+      const key = valOf(col, f);
+      let e = map.get(key);
+      if (e === undefined) {
+        e = { key: key, label: dispOf(col, f), count: 1 };
+        map.set(key, e);
+      } else {
+        e.count++;
+      }
+    }
+    if (map.size > 1000) {
+      return { tooMany: true, note: '唯一值 ' + map.size.toLocaleString() + ' 个，过多，请切到「条件」筛选。' };
+    }
+    const entries = Array.from(map.values());
+    if (def.kind === 'str') entries.sort(function (a, b) { return a.label.localeCompare(b.label); });
+    else entries.sort(function (a, b) { return a.key > b.key ? 1 : (a.key < b.key ? -1 : 0); });
+    return { tooMany: false, entries: entries };
+  }
+
+  function getDistinct(col, cb) {
+    const cache = state.distinctCache;
+    if (cache.has(col)) { cb(cache.get(col)); return; }
+    setTimeout(function () {
+      const res = buildDistinct(col);
+      cache.set(col, res);
+      cb(res);
+    }, 15);
+  }
+
+  // ---------------- filter popover ----------------
+  let pop = null; // {col, mode, dist, checked(Set|null), search, err}
+
+  function closePopover() {
+    popover.classList.add('hidden');
+    popover.innerHTML = '';
+    pop = null;
+  }
+
+  function openPopover(col, anchorRect) {
+    closePopover();
+    const def = COLS[col];
+    const cur = state.filters[col];
+    const knownMany = def.kind === 'time' || def.kind === 'frame';
+    pop = {
+      col: col,
+      mode: (cur && cur.type === 'cond') || (knownMany && !(cur && cur.type === 'set')) ? 'cond' : 'value',
+      dist: null,
+      checked: null,
+      search: '',
+      err: ''
+    };
+    // position
+    const w = 310;
+    let left = Math.min(anchorRect.left, window.innerWidth - w - 8);
+    if (left < 4) left = 4;
+    let top = anchorRect.bottom + 4;
+    if (top + 450 > window.innerHeight) top = Math.max(4, window.innerHeight - 450);
+    popover.style.left = left + 'px';
+    popover.style.top = top + 'px';
+    popover.classList.remove('hidden');
+
+    if (pop.mode === 'value') {
+      const cached = state.distinctCache.get(col);
+      if (cached) {
+        pop.dist = cached;
+        initChecked();
+      } else if (knownMany) {
+        pop.dist = { tooMany: true, note: '该列唯一值过多（每帧不同），请切到「条件」筛选。' };
+      }
+    }
+    renderPopover();
+    if (pop.mode === 'value' && !pop.dist) {
+      getDistinct(col, function (res) {
+        if (!pop || pop.col !== col) return;
+        pop.dist = res;
+        initChecked();
+        renderPopover();
+      });
+    }
+    // 若条件模式但当前筛选是 set，尝试回填？不强制；保持空白条件
+  }
+
+  function initChecked() {
+    const cur = state.filters[pop.col];
+    if (cur && cur.type === 'set') {
+      pop.checked = new Set(cur.keys);
+    } else if (pop.dist && !pop.dist.tooMany) {
+      pop.checked = new Set(pop.dist.entries.map(function (e) { return e.key; }));
+    }
+  }
+
+  function renderPopover() {
+    if (!pop) return;
+    const col = pop.col;
+    const def = COLS[col];
+    const cur = state.filters[col];
+    const num = isNumericKind(def.kind);
+    let html = '';
+    html += '<div class="pop-head"><span>筛选：' + def.name + '</span><button class="pop-x" id="popX" title="关闭">×</button></div>';
+    html += '<div class="pop-tabs">'
+      + '<button class="tab' + (pop.mode === 'value' ? ' active' : '') + '" data-tab="value">按值勾选</button>'
+      + '<button class="tab' + (pop.mode === 'cond' ? ' active' : '') + '" data-tab="cond">条件</button>'
+      + '</div>';
+
+    if (pop.mode === 'value') {
+      html += '<div class="pop-body" id="popBody">';
+      if (!pop.dist) {
+        html += '<div class="pop-loading">正在统计唯一值…</div>';
+      } else if (pop.dist.tooMany) {
+        html += '<div class="pop-note">' + escapeHtml(pop.dist.note) + '</div>';
+      } else {
+        html += '<input class="pop-search" id="popSearch" placeholder="搜索值…" value="' + escapeHtml(pop.search) + '" autocomplete="off">';
+        html += '<div class="pop-list" id="popList"></div>';
+        html += '<div class="pop-btns"><button type="button" id="popAll">全选</button><button type="button" id="popNone">清空</button><span id="popSelCount" style="margin-left:auto;color:#98a3b3"></span></div>';
+      }
+      html += '</div>';
+    } else {
+      const cond = cur && cur.type === 'cond' ? cur : null;
+      const ops = num ? NUM_OPS : STR_OPS;
+      const labels = num ? NUM_OPS_LABEL : STR_OPS_LABEL;
+      const opSel = cond ? cond.op : (num ? 'eq' : 'contains');
+      html += '<div class="pop-body"><div class="cond-row">';
+      html += '<select id="condOp">';
+      for (let i = 0; i < ops.length; i++) {
+        const o = ops[i];
+        html += '<option value="' + o + '"' + (o === opSel ? ' selected' : '') + '>' + labels[o] + '</option>';
+      }
+      html += '</select>';
+      html += '<div id="condInputs"></div>';
+      html += '<div class="pop-err" id="popErr">' + escapeHtml(pop.err || '') + '</div>';
+      html += '</div></div>';
+    }
+    html += '<div class="pop-foot"><button type="button" class="btn small ghost" id="popClear">清除该列筛选</button>'
+      + '<button type="button" class="btn small primary" id="popApply">应用</button></div>';
+    popover.innerHTML = html;
+
+    // wire generic
+    $('popX').onclick = closePopover;
+    $('popClear').onclick = function () {
+      state.filters[col] = null;
+      closePopover();
+      applyFilters();
+    };
+    $('popApply').onclick = applyPopover;
+    const tabs = popover.querySelectorAll('.tab');
+    for (let i = 0; i < tabs.length; i++) {
+      tabs[i].onclick = function () {
+        pop.mode = this.getAttribute('data-tab');
+        pop.err = '';
+        if (pop.mode === 'value' && !pop.dist) {
+          const cached = state.distinctCache.get(col);
+          if (cached) { pop.dist = cached; initChecked(); }
+          else {
+            getDistinct(col, function (res) {
+              if (!pop || pop.col !== col) return;
+              pop.dist = res;
+              initChecked();
+              renderPopover();
+            });
+          }
+        } else if (pop.mode === 'value' && pop.dist && !pop.dist.tooMany && !pop.checked) {
+          initChecked();
+        }
+        renderPopover();
+      };
+    }
+
+    if (pop.mode === 'value') {
+      if (pop.dist && !pop.dist.tooMany) {
+        renderOptList();
+        $('popSearch').oninput = function () {
+          pop.search = this.value;
+          renderOptList();
+        };
+        $('popAll').onclick = function () {
+          pop.checked = new Set(pop.dist.entries.map(function (e) { return e.key; }));
+          renderOptList();
+        };
+        $('popNone').onclick = function () {
+          pop.checked = new Set();
+          renderOptList();
+        };
+      }
+    } else {
+      renderCondInputs();
+      $('condOp').onchange = renderCondInputs;
+    }
+  }
+
+  function renderOptList() {
+    const listEl = $('popList');
+    if (!listEl || !pop || !pop.dist || pop.dist.tooMany) return;
+    const q = (pop.search || '').trim().toLowerCase();
+    const entries = pop.dist.entries;
+    let html = '';
+    let shown = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (q && e.label.toLowerCase().indexOf(q) === -1) continue;
+      html += '<label class="pop-opt"><input type="checkbox" data-idx="' + i + '"'
+        + (pop.checked.has(e.key) ? ' checked' : '') + '>'
+        + '<span class="lbl">' + escapeHtml(e.label) + '</span>'
+        + '<span class="cnt">' + e.count.toLocaleString() + '</span></label>';
+      shown++;
+    }
+    if (!shown) html = '<div class="pop-note">没有匹配的值</div>';
+    listEl.innerHTML = html;
+    const cbs = listEl.querySelectorAll('input[type=checkbox]');
+    for (let i = 0; i < cbs.length; i++) {
+      cbs[i].onchange = function () {
+        const e = entries[+this.getAttribute('data-idx')];
+        if (this.checked) pop.checked.add(e.key); else pop.checked.delete(e.key);
+        updateSelCount();
+      };
+    }
+    updateSelCount();
+  }
+
+  function updateSelCount() {
+    const el = $('popSelCount');
+    if (el && pop && pop.dist && !pop.dist.tooMany) {
+      el.textContent = '已选 ' + pop.checked.size + ' / ' + pop.dist.entries.length;
+    }
+  }
+
+  function renderCondInputs() {
+    const col = pop.col;
+    const def = COLS[col];
+    const num = isNumericKind(def.kind);
+    const op = $('condOp').value;
+    const cur = state.filters[col];
+    const cond = cur && cur.type === 'cond' && cur.op === op ? cur : null;
+    const box = $('condInputs');
+    let html = '';
+    if (op === 'empty' || op === 'notempty') {
+      // no inputs
+    } else if (op === 'between') {
+      const a = cond ? cond.a : '';
+      const b = cond ? cond.b : '';
+      html = '<div class="two"><input id="condA" placeholder="' + (num ? '最小值' : '') + '" value="' + escapeHtml(a) + '">'
+        + '<span>~</span><input id="condB" placeholder="' + (num ? '最大值' : '') + '" value="' + escapeHtml(b) + '"></div>';
+    } else {
+      const a = cond ? cond.a : '';
+      let ph = '输入值';
+      if (def.kind === 'hexbyte') ph = '如 0x3F（或十进制）';
+      else if (def.kind === 'time') ph = '秒，如 3.734521';
+      else if (num) ph = '数值';
+      html = '<input id="condA" placeholder="' + ph + '" value="' + escapeHtml(a) + '">';
+    }
+    box.innerHTML = html;
+    // prefill if switching op matches current cond already handled above
+  }
+
+  function applyPopover() {
+    if (!pop) return;
+    const col = pop.col;
+    const def = COLS[col];
+    const num = isNumericKind(def.kind);
+    if (pop.mode === 'value') {
+      if (!pop.dist || pop.dist.tooMany) { closePopover(); return; }
+      const entries = pop.dist.entries;
+      if (pop.checked.size === entries.length) {
+        state.filters[col] = null;
+      } else {
+        state.filters[col] = { type: 'set', keys: new Set(pop.checked) };
+      }
+      closePopover();
+      applyFilters();
+      return;
+    }
+    // cond
+    const op = $('condOp').value;
+    const errEl = $('popErr');
+    let a = '', b = '';
+    if (op !== 'empty' && op !== 'notempty') {
+      const ea = $('condA');
+      a = ea ? ea.value.trim() : '';
+      if (a === '') { pop.err = '请输入筛选值'; if (errEl) errEl.textContent = pop.err; if (ea) ea.focus(); return; }
+      if (num) {
+        if (!isFinite(Number(a.replace(/,/g, '')))) {
+          pop.err = '请输入有效数字';
+          if (errEl) errEl.textContent = pop.err;
+          return;
+        }
+      }
+      if (op === 'between') {
+        const eb = $('condB');
+        b = eb ? eb.value.trim() : '';
+        if (b === '') { pop.err = '请输入上限值'; if (errEl) errEl.textContent = pop.err; return; }
+        if (num && !isFinite(Number(b.replace(/,/g, '')))) {
+          pop.err = '请输入有效数字';
+          if (errEl) errEl.textContent = pop.err;
+          return;
+        }
+      }
+    }
+    if (num) {
+      if (a !== '') a = Number(a.replace(/,/g, ''));
+      if (b !== '') b = Number(b.replace(/,/g, ''));
+    }
+    state.filters[col] = { type: 'cond', op: op, a: a, b: b };
+    closePopover();
+    applyFilters();
+  }
+
+  // close popover on outside click / escape / resize
+  document.addEventListener('mousedown', function (e) {
+    if (!pop) return;
+    if (popover.contains(e.target)) return;
+    const hc = e.target.closest ? e.target.closest('.hcell') : null;
+    if (hc) return; // header click will open new popover or toggle
+    closePopover();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && pop) closePopover();
+  });
+  window.addEventListener('resize', function () {
+    if (pop) closePopover();
+    scheduleRender();
+  });
+
+  gridHeader.addEventListener('click', function (e) {
+    if (!state.bytes) return;
+    const hc = e.target.closest('.hcell');
+    if (!hc) return;
+    const col = +hc.getAttribute('data-col');
+    if (pop && pop.col === col) { closePopover(); return; }
+    openPopover(col, hc.getBoundingClientRect());
+  });
+
+  gridScroll.addEventListener('scroll', function () { scheduleRender(); });
+
+  chipsEl.addEventListener('click', function (e) {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const col = +b.getAttribute('data-col');
+    state.filters[col] = null;
+    applyFilters();
+  });
+
+  clearFiltersBtn.addEventListener('click', function () {
+    state.filters.fill(null);
+    applyFilters();
+  });
+
+  // ---------------- file loading ----------------
+  function updateFileInfo() {
+    if (!state.bytes) return;
+    const frames = state.nframes;
+    const dur = frames / RATE;
+    fileInfo.innerHTML = '<b>' + escapeHtml(state.fileName) + '</b> · ' +
+      (state.bytes.length / 1048576).toFixed(1) + ' MB · ' +
+      frames.toLocaleString() + ' 帧 · ' + dur.toFixed(3) + ' s @ ' + RATE + ' Hz';
+  }
+
+  async function loadFile(file) {
+    state.fileName = file.name;
+    closePopover();
+    loadBar.classList.add('on');
+    loadFill.style.width = '0%';
+    loadText.textContent = '读取文件…';
+    await new Promise(function (r) { setTimeout(r, 10); });
+    let buffer;
+    try {
+      buffer = await file.arrayBuffer();
+    } catch (err) {
+      loadText.textContent = '读取失败：' + err.message;
+      return;
+    }
+    const bytes = new Uint8Array(buffer);
+    const nframes = Math.floor(bytes.length / FRAME_BYTES);
+    if (nframes === 0) {
+      loadText.textContent = '文件太小，不足一帧（128 字节）';
+      return;
+    }
+    const pack = new Uint32Array(nframes);
+    const hdrFlags = new Uint8Array(nframes);
+    const slotFails = new Uint8Array(nframes);
+    const out = { pack: pack, hdrFlags: hdrFlags, slotFails: slotFails };
+    const CHUNK = 15000;
+    for (let s = 0; s < nframes; s += CHUNK) {
+      const e = Math.min(nframes, s + CHUNK);
+      C.analyzeChunk(bytes, s, e, out);
+      const pct = (e / nframes * 100);
+      loadFill.style.width = pct.toFixed(1) + '%';
+      loadText.textContent = '解码分析 ' + e.toLocaleString() + ' / ' + nframes.toLocaleString()
+        + ' 帧 (' + pct.toFixed(1) + '%)';
+      await new Promise(function (r) { setTimeout(r, 0); });
+    }
+    loadText.textContent = '整理坏帧标记…';
+    await new Promise(function (r) { setTimeout(r, 0); });
+    const bc = C.computeBadCat(pack, hdrFlags, slotFails, nframes, strictChk.checked);
+    state.bytes = bytes;
+    state.nframes = nframes;
+    state.pack = pack;
+    state.hdrFlags = hdrFlags;
+    state.slotFails = slotFails;
+    state.bad = bc.bad;
+    state.cat = bc.cat;
+    state.strict = strictChk.checked;
+    state.filters.fill(null);
+    state.distinctCache.clear();
+    state.selectedSlots = new Set();
+
+    loadFill.style.width = '100%';
+    loadBar.classList.remove('on');
+    emptyHint.classList.add('hidden');
+    updateFileInfo();
+    updateSlotUI();
+    wavStart.value = '0';
+    wavEnd.value = (nframes / RATE).toFixed(6);
+    updateWavRange();
+    gridScroll.scrollTop = 0;
+    applyFilters();
+  }
+
+  fileInput.addEventListener('change', function () {
+    const f = this.files && this.files[0];
+    if (f) loadFile(f);
+  });
+
+  strictChk.addEventListener('change', function () {
+    state.strict = this.checked;
+    if (!state.bytes) return;
+    const bc = C.computeBadCat(state.pack, state.hdrFlags, state.slotFails, state.nframes, state.strict);
+    state.bad = bc.bad;
+    state.cat = bc.cat;
+    state.distinctCache.clear();
+    applyFilters();
+  });
+
+  // ---------------- WAV export ----------------
+  function buildSlotGrid() {
+    let html = '';
+    for (let k = 0; k < NSLOTS; k++) {
+      html += '<button type="button" data-slot="' + k + '">' + k + '</button>';
+    }
+    slotGrid.innerHTML = html;
+    slotGrid.addEventListener('click', function (e) {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const k = +b.getAttribute('data-slot');
+      if (state.selectedSlots.has(k)) state.selectedSlots.delete(k);
+      else state.selectedSlots.add(k);
+      updateSlotUI();
+    });
+  }
+
+  function updateSlotUI() {
+    const btns = slotGrid.children;
+    for (let k = 0; k < NSLOTS; k++) btns[k].classList.toggle('sel', state.selectedSlots.has(k));
+    const n = state.selectedSlots.size;
+    slotCountEl.textContent = n ? '(' + n + ' 个)' : '(未选)';
+    const two = n === 2;
+    wavStereo.disabled = !two;
+    stereoLbl.classList.toggle('disabled', !two);
+    if (!two) { wavStereo.checked = false; state.stereo = false; }
+    wavStereo.checked = state.stereo && two;
+    updateWavRange();
+  }
+
+  function parseTimeInput(str, def) {
+    let s = (str || '').trim();
+    if (s === '') return def;
+    s = s.replace(/,/g, '');
+    const v = Number(s);
+    return isFinite(v) ? v : NaN;
+  }
+
+  function computeRange() {
+    if (!state.bytes) return { ok: false, msg: '请先打开 .pcm 文件' };
+    const dur = state.nframes / RATE;
+    const start = parseTimeInput(wavStart.value, 0);
+    const end = parseTimeInput(wavEnd.value, dur);
+    if (isNaN(start) || isNaN(end)) return { ok: false, msg: '时间格式错误' };
+    let startF = Math.round(start * RATE);
+    let endF = Math.round(end * RATE);
+    if (endF <= startF) return { ok: false, msg: '结束时间必须大于起始时间' };
+    const clipped = startF < 0 || endF > state.nframes;
+    startF = Math.max(0, Math.min(state.nframes, startF));
+    endF = Math.max(0, Math.min(state.nframes, endF));
+    if (endF <= startF) return { ok: false, msg: '时间范围超出文件范围' };
+    const n = endF - startF;
+    return {
+      ok: true, startF: startF, endF: endF, samples: n,
+      msg: '帧 ' + startF.toLocaleString() + ' – ' + (endF - 1).toLocaleString()
+        + '（' + n.toLocaleString() + ' 样本，' + (n / RATE).toFixed(6) + ' s）'
+        + (clipped ? ' [已裁剪到文件范围]' : '')
+    };
+  }
+
+  function updateWavRange() {
+    const r = computeRange();
+    if (!state.bytes) {
+      wavRangeInfo.textContent = '打开文件后可输入时间范围（支持 3.734521 或 3.734,521 写法）';
+      wavRangeInfo.classList.remove('err');
+      wavExportBtn.disabled = true;
+      return;
+    }
+    wavRangeInfo.textContent = r.ok ? r.msg : r.msg;
+    wavRangeInfo.classList.toggle('err', !r.ok);
+    wavExportBtn.disabled = !(r.ok && state.selectedSlots.size > 0);
+  }
+
+  wavStart.addEventListener('input', updateWavRange);
+  wavEnd.addEventListener('input', updateWavRange);
+  wavStereo.addEventListener('change', function () {
+    state.stereo = this.checked;
+    updateWavRange();
+  });
+
+  $('slotPreset78910').addEventListener('click', function () {
+    state.selectedSlots = new Set([7, 8, 9, 10]);
+    updateSlotUI();
+  });
+  $('slotAll').addEventListener('click', function () {
+    state.selectedSlots = new Set();
+    for (let k = 0; k < NSLOTS; k++) state.selectedSlots.add(k);
+    updateSlotUI();
+  });
+  $('slotNone').addEventListener('click', function () {
+    state.selectedSlots.clear();
+    updateSlotUI();
+  });
+
+  function buildWavBlob(startF, endF, slots, stereo, fillZeroBad) {
+    const n = endF - startF;
+    const ch = stereo ? 2 : 1;
+    const dataBytes = n * ch * 2;
+    const buf = new ArrayBuffer(44 + dataBytes);
+    const dv = new DataView(buf);
+    function ws(off, str) {
+      for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i));
+    }
+    ws(0, 'RIFF');
+    dv.setUint32(4, 36 + dataBytes, true);
+    ws(8, 'WAVE');
+    ws(12, 'fmt ');
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true);
+    dv.setUint16(22, ch, true);
+    dv.setUint32(24, RATE, true);
+    dv.setUint32(28, RATE * ch * 2, true);
+    dv.setUint16(32, ch * 2, true);
+    dv.setUint16(34, 16, true);
+    ws(36, 'data');
+    dv.setUint32(40, dataBytes, true);
+    const i16 = new Int16Array(buf, 44, n * ch);
+    const bytes = state.bytes;
+    const bad = state.bad;
+    function sample(f, k) {
+      const v = C.slotValue(bytes, f, k);
+      return v >= 32768 ? v - 65536 : v;
+    }
+    if (!stereo) {
+      const k = slots[0];
+      for (let i = 0; i < n; i++) {
+        const f = startF + i;
+        i16[i] = (fillZeroBad && bad[f]) ? 0 : sample(f, k);
+      }
+    } else {
+      const k0 = slots[0], k1 = slots[1];
+      for (let i = 0; i < n; i++) {
+        const f = startF + i;
+        if (fillZeroBad && bad[f]) {
+          i16[2 * i] = 0; i16[2 * i + 1] = 0;
+        } else {
+          i16[2 * i] = sample(f, k0);
+          i16[2 * i + 1] = sample(f, k1);
+        }
+      }
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  function baseName() {
+    let s = state.fileName || 'recording';
+    s = s.replace(/\.[^.]+$/, '');
+    return s;
+  }
+
+  async function doExport() {
+    if (!state.bytes) return;
+    const r = computeRange();
+    if (!r.ok || state.selectedSlots.size === 0) return;
+    const slots = Array.from(state.selectedSlots).sort(function (a, b) { return a - b; });
+    const fillZero = wavFillZero.checked;
+    const stereo = wavStereo.checked && slots.length === 2 && !wavStereo.disabled;
+    const jobs = stereo ? [{ slots: slots, stereo: true }] : slots.map(function (k) { return { slots: [k], stereo: false }; });
+    wavResult.innerHTML = '';
+    wavExportBtn.disabled = true;
+    for (let j = 0; j < jobs.length; j++) {
+      const job = jobs[j];
+      wavStatus.textContent = '正在生成 ' + (j + 1) + ' / ' + jobs.length + ' …';
+      await new Promise(function (res) { setTimeout(res, 0); });
+      const blob = buildWavBlob(r.startF, r.endF, job.slots, job.stereo, fillZero);
+      const t0 = (r.startF / RATE).toFixed(3);
+      const t1 = (r.endF / RATE).toFixed(3);
+      const name = baseName() + '_slot' + job.slots.join('_') + (job.stereo ? '_stereo' : '')
+        + '_' + t0 + 's-' + t1 + 's.wav';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.textContent = name + ' (' + (blob.size / 1024).toFixed(1) + ' KB)';
+      const div = document.createElement('div');
+      div.appendChild(a);
+      wavResult.appendChild(div);
+      const tmp = document.createElement('a');
+      tmp.href = url;
+      tmp.download = name;
+      document.body.appendChild(tmp);
+      tmp.click();
+      document.body.removeChild(tmp);
+    }
+    wavStatus.textContent = '完成：生成 ' + jobs.length + ' 个 WAV 文件';
+    updateWavRange();
+  }
+
+  wavExportBtn.addEventListener('click', doExport);
+
+  // ---------------- init ----------------
+  buildHeader();
+  buildSlotGrid();
+  updateStatus();
+  render();
+})();
+</script>
+</body>
+</html>

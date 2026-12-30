@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Demeter / A2B 总线协议结构理解图</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --ink:#1b2430; --mute:#5c6b7a; --line:#d8e0e8;
+    --ok:#1a7f4b; --okbg:#e6f4ec; --spec:#8a5a00; --specbg:#fdf3e0;
+    --open:#a4322c; --openbg:#fdeceb; --acc:#1f5fa8; --accbg:#e8f0fa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 20px 64px;background:var(--bg);color:var(--ink);
+       font:15px/1.72 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;}
+  .wrap{max-width:1180px;margin:0 auto}
+  h1{font-size:27px;margin:0 0 6px;letter-spacing:-.3px}
+  .sub{color:var(--mute);font-size:14px;margin-bottom:26px}
+  h2{font-size:19px;margin:38px 0 12px;padding-bottom:7px;border-bottom:2px solid var(--line)}
+  h2 .n{display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;
+        background:var(--acc);color:#fff;border-radius:7px;font-size:14px;margin-right:9px;vertical-align:2px}
+  h3{font-size:15.5px;margin:20px 0 8px}
+  p{margin:9px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:14px 0}
+  code,.mono{font-family:"Cascadia Mono",Consolas,"Courier New",monospace;font-size:13.2px}
+  code{background:#eef2f6;padding:1.5px 5px;border-radius:4px}
+  pre{background:#1e2733;color:#dfe7ef;padding:14px 16px;border-radius:9px;overflow-x:auto;
+      font:13px/1.65 "Cascadia Mono",Consolas,monospace;margin:12px 0}
+  pre .c{color:#7d8fa3}
+  pre .k{color:#8fd0ff}
+  pre .s{color:#ffd48a}
+  table{width:100%;border-collapse:collapse;font-size:13.6px;margin:12px 0}
+  th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+  th{background:#eef3f8;font-weight:600;font-size:13px;color:#33485e}
+  td.h{font-family:"Cascadia Mono",Consolas,monospace;white-space:nowrap;color:var(--acc);font-weight:600}
+  td.v{font-family:"Cascadia Mono",Consolas,monospace;white-space:nowrap}
+  tr.mark td{background:#fbfdff}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:20px;font-weight:600;
+       white-space:nowrap;vertical-align:1px}
+  .t-ok{background:var(--okbg);color:var(--ok);border:1px solid #b8dfc7}
+  .t-sp{background:var(--specbg);color:var(--spec);border:1px solid #f0d9ae}
+  .t-op{background:var(--openbg);color:var(--open);border:1px solid #f2c6c3}
+  .t-ac{background:var(--accbg);color:var(--acc);border:1px solid #bcd3ee}
+
+  /* bit bar */
+  .bar{display:flex;height:44px;border-radius:8px;overflow:hidden;border:1px solid #c3d0dd;margin:10px 0 4px}
+  .bar div{display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;
+           color:#fff;overflow:hidden;white-space:nowrap;border-right:1px solid rgba(255,255,255,.45)}
+  .bar div:last-child{border-right:0}
+  .b-hdr{background:#2b4f7d}
+  .b-init{background:#2f7a8c}
+  .b-blk{background:#3d8f9e}
+  .b-err{background:#b06a2b}
+  .b-pad{background:#9aa8b6}
+  .ruler{display:flex;font:11.5px/1.4 "Cascadia Mono",Consolas,monospace;color:var(--mute)}
+  .ruler span{text-align:center;border-right:1px dashed #c9d4df}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--mute);margin-top:8px}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+  /* lfsr */
+  .lfsr{display:flex;align-items:center;justify-content:center;gap:0;flex-wrap:nowrap;
+        padding:18px 8px;overflow-x:auto}
+  .dff{min-width:60px;height:52px;border:2px solid var(--acc);border-radius:8px;background:#eef4fb;
+       display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 auto}
+  .dff b{font-size:12.5px;color:var(--acc)}
+  .dff span{font-size:10.5px;color:var(--mute)}
+  .arw{color:#8496a8;font-size:15px;padding:0 3px}
+  .note{font-size:13px;color:var(--mute);background:#f7fafc;border-left:3px solid var(--acc);
+        padding:9px 13px;border-radius:0 7px 7px 0;margin:12px 0}
+  .warnnote{font-size:13px;background:var(--specbg);border-left:3px solid #d79a28;
+        padding:9px 13px;border-radius:0 7px 7px 0;margin:12px 0}
+  ul,ol{margin:9px 0 9px 4px;padding-left:20px}
+  li{margin:5px 0}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;font-size:13.6px}
+  .kv dt{color:var(--mute)}
+  .kv dd{margin:0;font-family:"Cascadia Mono",Consolas,monospace}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:860px){.two{grid-template-columns:1fr}}
+
+  /* protocol head bit map (§2) */
+  .ph-scroll{overflow-x:auto;margin:14px 0 6px}
+  .ph-canvas{min-width:1060px;background:#fff;border:1px solid #c3d0dd;border-radius:8px;padding:10px 12px 14px}
+  .ph-title{text-align:center;color:#d61f1f;font:700 17px/1.4 "Times New Roman","SimSun",serif;margin:0 0 9px}
+  .ph-map{width:100%;border-collapse:collapse;table-layout:fixed;font-family:"Times New Roman","SimSun",serif}
+  .ph-map td{border:1px solid #4f5b68;padding:0;height:27px;background:#fff;color:#111;vertical-align:middle}
+  .ph-map td.num{padding:1px 0;font-size:11.5px;line-height:1.35;font-family:"Cascadia Mono",Consolas,monospace;color:#1b2430}
+  .ph-nums{display:flex}
+  .ph-nums span{flex:1 1 0;min-width:0;text-align:center;border-right:1px solid #cfd7df}
+  .ph-nums span:last-child{border-right:0}
+  .ph-map td.lab{text-align:center;font-size:13.5px;line-height:1.4;white-space:nowrap;overflow:hidden;padding:0 1px}
+  .ph-map td.lab.small{font-size:11px}
+  .ph-map td.lab.reserved{color:#6b7785;font-style:italic}
+  .ph-map td.redtext{color:#e02222;font-weight:700}
+  .ph-map td.c-blue{border:2px solid #2b49d6}
+  .ph-map td.c-red{border:2px solid #e02222}
+  .ph-map td.c-green{border:2px solid #1f9e3c}
+  .ph-map td.c-pink{border:2px solid #ef7f8f}
+  .ph-map td.t-green{background:#daf2d0}
+  .ph-map td.t-pink{background:#f2ceef}
+  .ph-map td.t-blue{background:#caedfb}
+  .ph-map td.t-peach{background:#fbe2d5}
+  .ph-map td.t-yellow{background:#fff200}
+  .ph-legend{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12.5px;color:var(--mute);margin-top:8px}
+  .ph-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:5px;vertical-align:-2px;background:#fff}
+  .ph-legend i.l-blue{border:2px solid #2b49d6}
+  .ph-legend i.l-red{border:2px solid #e02222}
+  .ph-legend i.l-green{border:2px solid #1f9e3c}
+  .ph-legend i.l-pink{border:2px solid #ef7f8f}
+  .ph-legend i.l-yellow{background:#fff200;border:1px solid #c9c21a}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Demeter / A2B 总线协议结构 —— 我的理解图</h1>
+<div class="sub">
+<b>生成日期 2026-11-25</b>　·
+依据：<code>Sub1Node_TDM_Rx_wbuf_unscramble.vec</code>（1079 帧实测）+ <code>(SAVI)Demeter_SysSpec_20261022.xlsx</code> 的
+<code>Protocol_Head </code> / <code>Protocol_Head2</code> / <code>TDM_Frame</code> / <code>Slot</code> 四个 sheet。
+<br>标记约定：<span class="tag t-ok">实测验证</span> 在本 capture 上跑通并交叉校验过 ·
+<span class="tag t-sp">仅来自 spec</span> 文档写了但本 capture 无法证实 ·
+<span class="tag t-op">待确认</span> 有矛盾或规则未知
+</div>
+
+<!-- ============ 0 ============ -->
+<h2><span class="n">0</span>先回答你的两个问题</h2>
+
+<div class="card">
+<h3>SCF / SFR 是什么？</h3>
+<p>它就是<b>每帧最前面那 96 bit 的协议头本身</b>，不是一个额外的字段名。spec 原文：</p>
+<ul>
+  <li>“The A2B main node evaluates the state of the virtual ports and communicates the information to subordinate nodes using <b>SCF</b> field.”<br>
+      → 主节点把各虚拟端口的状态打包进 SCF 字段，广播给所有从节点。</li>
+  <li>“current node has detected a header count error. <b>Mst: SRF, Slv: SCF</b>”<br>
+      → <b>同一块东西，主节点视角叫 SRF（Superframe Request/Reference Frame），从节点收到的叫 SCF（Superframe Control Frame）</b>。差别只是“我发的”还是“我收的”。</li>
+  <li>“ADLL missed 32 SCF (preamble)” → 连续 32 帧没解出前导码就判 PLL 失锁、进 SUSTAIN 保活模式。</li>
+</ul>
+<p>所以文件名叫 <code>Sub1Node_TDM_Rx_wbuf</code>，里面抓到的头就是<b>从节点 1 收到的 SCF</b>。
+它同时承载了：帧同步（preamble）、超帧计数（CNT）、寻址路由（NAM/NODE/ADDRESS）、
+寄存器读写（RW/DATA/Rd DATA）、I2C 状态回传（ACK/WAIT/VID）、中断（IRQ/IRQNODE）、
+GPIO 透传，以及 3 组校验（CRC-8 ×2 + ICRC-4 + 一堆奇偶位）。</p>
+</div>
+
+<div class="card">
+<h3>PRBS 是什么？——注意这里是<b>两个不同的东西</b>，容易混</h3>
+
+<h3 style="margin-top:16px">① 扰码器 Scrambler（本 capture 必须做的事）</h3>
+<p>线上跑的 1024 bit 不是明文，而是<b>明文 XOR 一段伪随机序列（PRBS）</b>。目的两个：让线路电平有足够的 0/1 跳变以利于时钟恢复（DC balance），以及把音频里的长串相同位打散。spec 的 <code>TDM_Frame</code> sheet 把这个发生器的 10 个触发器 DFF0..DFF9 一格一格画了出来。</p>
+<p><b>PRBS 不是加密</b>：种子（seed）是公开且确定的（由帧计数 CNT 决定），任何人不猜也知道，只是为了信号质量。</p>
+
+<h3 style="margin-top:16px">② PRBS 链路自检（诊断功能，跟解码无关）</h3>
+<p>spec 里 <code>BUS_PRBS</code> / <code>reg_prbs_en</code> / <code>system_int-PRBS_err</code> 说的是另一回事：打开后“每个节点检查所有输入的 bit，并把期望的数据转发给下一个节点”，链路误码会报 interrupt。这是产线/调试用的<b>误码率自检</b>，和解扰是两套独立机制。</p>
+</div>
+
+<!-- ============ 1 ============ -->
+<h2><span class="n">1</span>一帧 1024 bit 的总体结构</h2>
+
+<div class="card">
+<div class="bar">
+  <div class="b-hdr" style="flex:96">SCF 协议头 · 96 bit</div>
+  <div class="b-blk" style="flex:928">数据区 928 bit = TDM slot 区（见 §4）</div>
+</div>
+<div class="ruler">
+  <span style="flex:96">0 … 95</span>
+  <span style="flex:928">96 … 1023</span>
+</div>
+<div class="legend">
+  <span><i class="b-hdr"></i>SCF 头（见 §2）</span>
+  <span><i class="b-blk"></i>TDM slot 数据区（见 §4）</span>
+</div>
+<div class="warnnote">
+这里的“两段式”是已确认的划分。<b>旧版这张条图把数据区再切成 INIT / 31×IDn / 保留 / ERR / 保留</b>，
+那是 <code>TDM_Frame</code> sheet 的写法，与下面确认的 slot 模型冲突，已移到 §4 作“历史写法”保留。</div>
+
+<p style="margin-top:16px">原先按 <code>Slot</code> sheet 推得“采样率越高帧越短”，<b>2026-11-25 经确认这条不成立</b>：
+不论 48k / 96k / 192k，<b>帧长恒为 1024 bit，帧率不变</b>；高采样率靠“每帧多传样本”实现 ——
+一个通道在 48k 占 1 个 slot，96k 占 2 个，192k 占 4 个，因此能容纳的通道数按 1/2、1/4 减少。</p>
+<table>
+<tr><th style="width:110px">模式</th><th>帧长</th><th>SCF 头</th><th>数据区</th><th>每通道每帧样本数</th><th>相对通道数</th></tr>
+<tr><td class="v">FS48K</td><td class="v">1024 bit</td><td class="v">96</td><td class="v">928</td><td class="v">1（1 slot）</td><td class="v">1×　本 capture 是这种</td></tr>
+<tr><td class="v">FS96K</td><td class="v">1024 bit</td><td class="v">96</td><td class="v">928</td><td class="v">2（2 slot）</td><td class="v">1/2×</td></tr>
+<tr><td class="v">FS192K</td><td class="v">1024 bit</td><td class="v">96</td><td class="v">928</td><td class="v">4（4 slot）</td><td class="v">1/4×</td></tr>
+</table>
+<p style="font-size:13px;color:var(--mute);margin-top:4px">
+原表（已作废）：FS96K = 512 bit / 数据区 416，FS192K = 256 bit / 数据区 160。
+那是把“一个 48k 超帧里塞 2 个 / 4 个短帧”的读法；按新说明，短帧的划分发生在<b>数据区的 slot 层</b>，帧边界和 96 bit 头都不变。</p>
+
+<h3>文件 ↔ 帧的对应关系 <span class="tag t-ok">实测验证</span></h3>
+<div class="kv">
+  <dt>文件内容</dt><dd>纯文本，34558 行，每行 8 个 hex 字符（= 1 个 32-bit word）</dd>
+  <dt>位序</dt><dd>每 word MSB-first；帧按 word 对齐，1 帧 = 32 words</dd>
+  <dt>总量</dt><dd>34558 × 32 = 1 105 856 bit = <b>1079 整帧</b> + 960 bit 残余（30 words）</dd>
+  <dt>帧首 word0</dt><dd>frame0: 05540000 00774000 f8806c05，其后 29 个 word 全 0</dd>
+  <dt>前 8 bit</dt><dd>00000101 —— 也就是 <code>Protocol_Head</code> 里的 preamble 0x05</dd>
+  <dt>旧文件</dt><dd><code>Sub1Node_TDM_Rx_wbuf.vec</code>（扰码态，503 帧）只用于 §3 的扰码分析与种子推导；字段统计一律以 <code>_unscramble.vec</code> 的 1079 帧为准</dd>
+  <dt>页面生成</dt><dd>2026-11-25；逐帧 slot 尺见同目录 <code>frames_raw_50.html</code></dd>
+</div>
+<div class="warnnote">
+<b>spec 内部有个不一致</b>：<code>TDM_Frame</code> sheet 的前导码写成 <code>10110000</code>（0xB0），而 <code>Protocol_Head</code> sheet 写 <code>00000101</code>，实测也是 <code>00000101</code>。图里统一按实测 / <code>Protocol_Head</code> 的约定走。
+</div>
+</div>
+
+<!-- ============ 2 ============ -->
+<h2><span class="n">2</span>96-bit SCF 头逐位结构</h2>
+
+<div class="card">
+<p>位编号按 <code>Protocol_Head</code> 的惯例：<b>p95 = 帧的第 1 个 bit，p0 = 头的最后 1 个 bit</b>。
+最后一列是<b>本 capture 解扰后实测</b>的值。</p>
+
+<h3>Protocol Head 位图总览（与下表逐行对应）</h3>
+<div class="ph-scroll">
+<div class="ph-canvas">
+<div class="ph-title">Demeter Protocol Head · 96 bit（NAM = 00, 01, 10）</div>
+<table class="ph-map" aria-label="96-bit Protocol Head 位图">
+<colgroup>
+<col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%"><col style="width:3.125%">
+</colgroup>
+<tbody>
+<tr>
+<td colspan="8" class="num c-blue"><div class="ph-nums"><span>95</span><span>94</span><span>93</span><span>92</span><span>91</span><span>90</span><span>89</span><span>88</span></div></td>
+<td colspan="1" class="num"><div class="ph-nums"><span>87</span></div></td>
+<td colspan="1" class="num"><div class="ph-nums"><span>86</span></div></td>
+<td colspan="2" class="num c-red"><div class="ph-nums"><span>85</span><span>84</span></div></td>
+<td colspan="2" class="num c-blue"><div class="ph-nums"><span>83</span><span>82</span></div></td>
+<td colspan="2" class="num"><div class="ph-nums"><span>81</span><span>80</span></div></td>
+<td colspan="1" class="num"><div class="ph-nums"><span>79</span></div></td>
+<td colspan="1" class="num"><div class="ph-nums"><span>78</span></div></td>
+<td colspan="1" class="num c-blue"><div class="ph-nums"><span>77</span></div></td>
+<td colspan="5" class="num c-blue"><div class="ph-nums"><span>76</span><span>75</span><span>74</span><span>73</span><span>72</span></div></td>
+<td colspan="8" class="num"><div class="ph-nums"><span>71</span><span>70</span><span>69</span><span>68</span><span>67</span><span>66</span><span>65</span><span>64</span></div></td>
+</tr>
+<tr>
+<td colspan="8" class="lab c-blue">PREAMBLE</td>
+<td colspan="1" class="lab">0</td>
+<td colspan="1" class="lab">1</td>
+<td colspan="2" class="lab c-red redtext">CNT</td>
+<td colspan="2" class="lab c-blue t-green">CNT</td>
+<td colspan="2" class="lab t-green">NAM</td>
+<td colspan="1" class="lab t-green">Per</td>
+<td colspan="1" class="lab t-green">RW</td>
+<td colspan="1" class="lab c-blue">0</td>
+<td colspan="5" class="lab c-blue t-green">NODE</td>
+<td colspan="8" class="lab t-green">ADDRESS</td>
+</tr>
+<tr>
+<td colspan="8" class="num c-pink"><div class="ph-nums"><span>63</span><span>62</span><span>61</span><span>60</span><span>59</span><span>58</span><span>57</span><span>56</span></div></td>
+<td colspan="8" class="num c-red"><div class="ph-nums"><span>55</span><span>54</span><span>53</span><span>52</span><span>51</span><span>50</span><span>49</span><span>48</span></div></td>
+<td colspan="1" class="num c-green"><div class="ph-nums"><span>47</span></div></td>
+<td colspan="1" class="num c-green"><div class="ph-nums"><span>46</span></div></td>
+<td colspan="2" class="num"><div class="ph-nums"><span>45</span><span>44</span></div></td>
+<td colspan="2" class="num"><div class="ph-nums"><span>43</span><span>42</span></div></td>
+<td colspan="1" class="num c-blue"><div class="ph-nums"><span>41</span></div></td>
+<td colspan="1" class="num"><div class="ph-nums"><span>40</span></div></td>
+<td colspan="8" class="num"><div class="ph-nums"><span>39</span><span>38</span><span>37</span><span>36</span><span>35</span><span>34</span><span>33</span><span>32</span></div></td>
+</tr>
+<tr>
+<td colspan="8" class="lab c-pink t-green">DATA</td>
+<td colspan="8" class="lab c-red t-green">CRC-8: 83:56</td>
+<td colspan="1" class="lab c-green">Par</td>
+<td colspan="1" class="lab c-green">Par</td>
+<td colspan="2" class="lab t-yellow">ACK</td>
+<td colspan="2" class="lab small reserved">保留</td>
+<td colspan="1" class="lab c-blue">0</td>
+<td colspan="1" class="lab">VID</td>
+<td colspan="8" class="lab t-pink">Rd DATA</td>
+</tr>
+<tr>
+<td colspan="8" class="num c-red"><div class="ph-nums"><span>31</span><span>30</span><span>29</span><span>28</span><span>27</span><span>26</span><span>25</span><span>24</span></div></td>
+<td colspan="1" class="num c-green"><div class="ph-nums"><span>23</span></div></td>
+<td colspan="1" class="num"><div class="ph-nums"><span>22</span></div></td>
+<td colspan="1" class="num c-blue"><div class="ph-nums"><span>21</span></div></td>
+<td colspan="5" class="num"><div class="ph-nums"><span>20</span><span>19</span><span>18</span><span>17</span><span>16</span></div></td>
+<td colspan="4" class="num c-red"><div class="ph-nums"><span>15</span><span>14</span><span>13</span><span>12</span></div></td>
+<td colspan="1" class="num c-green"><div class="ph-nums"><span>11</span></div></td>
+<td colspan="1" class="num c-green"><div class="ph-nums"><span>10</span></div></td>
+<td colspan="8" class="num"><div class="ph-nums"><span>9</span><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span></div></td>
+<td colspan="1" class="num c-green"><div class="ph-nums"><span>1</span></div></td>
+<td colspan="1" class="num c-green"><div class="ph-nums"><span>0</span></div></td>
+</tr>
+<tr>
+<td colspan="8" class="lab c-red t-pink">CRC-8: 45:32</td>
+<td colspan="1" class="lab c-green">Par</td>
+<td colspan="1" class="lab t-blue">IRQ</td>
+<td colspan="1" class="lab c-blue">0</td>
+<td colspan="5" class="lab t-blue">IRQNODE</td>
+<td colspan="4" class="lab c-red t-blue">ICRC-4: 22:16</td>
+<td colspan="1" class="lab c-green t-blue">Par</td>
+<td colspan="1" class="lab c-green t-blue">Par</td>
+<td colspan="8" class="lab t-peach">GPIO over distance</td>
+<td colspan="1" class="lab c-green t-peach">Par</td>
+<td colspan="1" class="lab c-green t-peach">Par</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="ph-legend"><span><i class="l-blue"></i>蓝框：同步 / 寻址关键位（PREAMBLE、CNT 副本、NODE、固定 0）</span><span><i class="l-red"></i>红框：CNT 主副本与 CRC / ICRC 校验字段</span><span><i class="l-green"></i>绿框：头部奇偶位（Par）</span><span><i class="l-pink"></i>粉框：DATA</span><span><i class="l-yellow"></i>黄底：ACK（仅 p45:44 有效）</span></div>
+<div class="note" style="margin-top:10px">图中位号 p 从左上角的 <b>p95</b> 递增到右下角的 <b>p0</b>，每行 32 bit，三行共 96 bit。<b>ACK 只占 p45:44</b>，p43:42 保留不用（与下表一致；spec 原图把 45..42 画成一整块 ACK，这里按 RD 确认的读法拆开）；ACK 与 Rd DATA 仅在 <b>VID=1</b> 时有效。</div>
+<table>
+<tr><th style="width:88px">位</th><th style="width:150px">字段</th><th>含义（spec）</th><th style="width:150px">本 capture 实测</th><th style="width:86px">状态</th></tr>
+
+<tr class="mark"><td class="h">95:88</td><td>PREAMBLE</td><td>帧前导码，锁定用</td><td class="v">00000101</td><td><span class="tag t-ok">全 1079 帧</span></td></tr>
+<tr><td class="h">87:86</td><td>常数 0 / 1</td><td>固定 <code>01</code></td><td class="v">01</td><td><span class="tag t-ok">全 1079 帧</span></td></tr>
+<tr class="mark"><td class="h">85:84</td><td>CNT 副本 A</td><td rowspan="2">超帧计数，2 bit × 2 份冗余<br>（0→1→2→3→0）</td><td class="v">01 / 10 / 11 / 00</td><td><span class="tag t-ok">两副本恒等</span></td></tr>
+<tr class="mark"><td class="h">83:82</td><td>CNT 副本 B</td><td class="v">同上（逐帧相同）</td><td><span class="tag t-ok">1079/1079</span></td></tr>
+<tr><td class="h">81:80</td><td>NAM</td><td>Node Addressing Mode：<br><code>00</code>=None/NOP · <code>01</code>=Normal（单节点寻址）· <code>10</code>=Broadcast · <code>11</code>=Discovery</td><td class="v">00（1028 帧）<br>01（42 帧）<br>10（6 帧）<br>11（3 帧）</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr><td class="h">79</td><td>Per</td><td>0 = 寄存器页；1 = 外设/I2C 页（启用 STT/STP、WAIT、VID、Byte_n）</td><td class="v">0（1078 帧）/ 1（1 帧，F187）</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr><td class="h">78</td><td>RW</td><td>0 = 写，1 = 读</td><td class="v">0（1078 帧）/ 1（1 帧，F187）</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr><td class="h">77</td><td>常数 0</td><td>固定 0</td><td class="v">0（1078 帧）<br>1（1 帧，F187）</td><td><span class="tag t-ok">仅 Discovery_reset 例外</span></td></tr>
+<tr class="mark"><td class="h">76:72</td><td>NODE</td><td>目标从节点编号（5 bit）</td><td class="v">0 / 1 / 2 / 31</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr class="mark"><td class="h">71:64</td><td>ADDRESS</td><td>从节点内部寄存器地址（8 bit）</td><td class="v">0、1..8（各 6 帧）<br>0x4F、0x70（各 3 帧）<br>0xFF（1 帧）</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr class="mark"><td class="h">63:56</td><td>DATA</td><td>写数据（NAM=01&amp;RW=0）</td><td class="v">00 / 01 / 02 / 03<br>3C / A0 / FF</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr class="mark"><td class="h">55:48</td><td>CRC-8 #1</td><td>保护 <b>83:56</b>（28 bit）<br>poly <code>0x07</code>（x⁸+x²+x+1），init <code>0x0D</code>，MSB-first，不反射，无 augmented<br><span style="color:#047857">实测：已复现 1082/1082 帧（无扰 + 解扰两份文件）</span></td><td class="v">随 CNT/ADDR/DATA 变化<br><span class="h">CRC1 = f(CNT,ADDR,DATA)</span></td><td><span class="tag t-ok">已复现</span></td></tr>
+<tr><td class="h">47</td><td>ParO</td><td rowspan="2">偶校验，<b>累积</b>区间 <b>p83..p48</b>：<br>ParO = 该区间内<b>奇数位</b>的偶校验<br>ParE = 该区间内<b>偶数位</b>的偶校验</td><td class="v">0 / 1</td><td><span class="tag t-ok">1079/1079 ✓</span></td></tr>
+<tr><td class="h">46</td><td>ParE</td><td class="v">0 / 1</td><td><span class="tag t-ok">1079/1079 ✓</span></td></tr>
+<tr><td class="h">45:44</td><td>ACK</td><td><code>00</code>=无应答/等待 · <code>01</code>=ACK · <code>10</code>=NACK · <code>11</code>=Repeat/Error<br><b>只看 p45:44</b>；p43:42 不用。仅 <b>VID=1</b> 时 ACK 与 Rd DATA 有效</td><td class="v">00（恒）</td><td><span class="tag t-sp">本抓包无回包</span></td></tr>
+<tr><td class="h">43:42</td><td>保留 / 不用</td><td>不参与解读（原记作 I2C WAIT 状态，已按 RD 说明弃用）</td><td class="v">00（恒）</td><td><span class="tag t-sp">忽略</span></td></tr>
+<tr><td class="h">41</td><td>常数 0</td><td>固定 0</td><td class="v">0</td><td><span class="tag t-ok">全帧</span></td></tr>
+<tr><td class="h">40</td><td>VID</td><td>紧随其后的 8 bit <b>Rd DATA 有效性标志</b>：<code>1</code> = Rd DATA 有效</td><td class="v">0（本抓包无读回）</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr><td class="h">39:32</td><td>Rd DATA</td><td>读回数据（从节点 → 主节点）</td><td class="v">00（恒）</td><td><span class="tag t-sp">本抓包无读回</span></td></tr>
+<tr><td class="h">31:24</td><td>CRC-8 #2</td><td>保护 <b>45:32</b>（14 bit）<br>poly <code>0x07</code>，init <code>0x0D</code>，MSB-first，不反射</td><td class="v">11111000（恒）</td><td><span class="tag t-ok">输入恒零 → 算出 0xF8 ✓</span></td></tr>
+<tr><td class="h">23</td><td>Par</td><td>偶校验，区间 <b>p83..p24</b> 内的<b>奇数位</b></td><td class="v">0 / 1</td><td><span class="tag t-ok">1079/1079 ✓</span></td></tr>
+<tr><td class="h">22</td><td>IRQ</td><td>中断标志</td><td class="v">0</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr><td class="h">21</td><td>常数 0</td><td>固定 0</td><td class="v">0</td><td><span class="tag t-ok">全帧</span></td></tr>
+<tr><td class="h">20:16</td><td>IRQNODE</td><td>产生中断的节点号</td><td class="v">00000</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr><td class="h">15:12</td><td>ICRC-4</td><td>保护 <b>22:16</b>（7 bit）<br>G(x)=x⁴+x+1，poly <code>0x03</code>，init <code>0xD</code>，MSB-first</td><td class="v">0110（恒）</td><td><span class="tag t-ok">输入恒零 → 算出 0x6 ✓</span></td></tr>
+<tr><td class="h">11,10</td><td>Par ×2</td><td>偶校验，区间 <b>p83..p12</b>：<br>p11 = 奇数位校验，p10 = 偶数位校验</td><td class="v">0 / 1</td><td><span class="tag t-ok">1079/1079 ✓</span></td></tr>
+<tr><td class="h">9:2</td><td>GPIO over distance</td><td>跨节点透传的 GPIO（8 bit）</td><td class="v">00000000</td><td><span class="tag t-ok">实测</span></td></tr>
+<tr><td class="h">1,0</td><td>Par ×2</td><td>偶校验，区间 <b>p83..p2</b>：<br>p1 = 奇数位校验，p0 = 偶数位校验</td><td class="v">0 / 1</td><td><span class="tag t-ok">1079/1079 ✓</span></td></tr>
+</table>
+
+<div class="note">
+<b>关于 51 个“异常帧”（1079 帧里的非 NOP）。</b>它们不是错误注入，而是<b>真实报文</b>：去掉扰码后字段完全合法 ——
+<ul style="margin:6px 0 0 0">
+  <li><b>F131 / F191 Discovery</b>、<b>F187 Discovery_reset</b>（NAM=11；后者 PER=1、RW=1、NODE=31、ADDR=0xFF、DATA=0xFF，也是全文件里 p77=1 的唯一一帧）。</li>
+  <li><b>node 1 写 A01/A02/A03/A04/A05/A07/A08</b>：F344–346、F375–377、F406–408、F437–439、F468–470、F499–501、F530–532，
+      7 组 × 3 帧 = 21 帧。A02←0x02、A05←0x3C、A08←0xA0，其余写 0x00。</li>
+  <li><b>node 2 写同样 7 个寄存器</b>：F637–639、F668–670、F699–701、F730–732、F761–763、F792–794、F823–825，
+      7 组 × 3 帧 = 21 帧。与 node 1 唯一差别是 <b>A04←0x02</b>（node 1 写 0x00）。</li>
+  <li><b>两次 Broadcast</b>：F1012–1014 <code>A70←0x03</code>、F1040–1042 <code>A4F←0x01</code>。</li>
+</ul>
+每组连续 3 帧（CNT 走 3 个相位），看起来“不合规律”只是因为打断了 CNT 的 4 帧循环。
+<b>注意：CRC-8 #1 已复现</b>：<code>poly 0x07 / init 0x0D / MSB-first / 保护 p83:56</code>，在
+<code>Sub1Node_TDM_Rx_wbuf_unscramble.vec</code> 上 <b>1079/1079</b> 通过；同参数下 CRC-8 #2（输入恒零）算出
+<code>0xF8</code> 与实测一致，ICRC-4（<code>0x03/0xD</code>）算出 <code>0x6</code> 也与实测一致。
+所以这 51 个非 NOP 帧的合法性可以同时用 CRC 和头部奇偶两条独立路径确认。
+</div>
+</div>
+
+<!-- ============ 3 ============ -->
+<h2><span class="n">3</span>扰码 / 解扰：<span class="tag t-op">不属于 decode 流程</span></h2>
+
+<div class="card">
+<div class="warnnote" style="margin-bottom:16px">
+<b>按你的定义：</b>decode 输入的数据<b>已经是解扰后的明文</b>，程序里<b>不设解扰环节</b>，直接按 §2 / §4 取字段。
+本节保留，只为记录 PRBS 发生器本身（它决定 §4 里 payload 的形态），以及下面这个<b>实测冲突</b>——需要你确认一次。
+</div>
+
+<h3>10-bit PRBS 发生器（spec <code>TDM_Frame</code> 的 DFF 链）</h3>
+<p>结构如下，仅作参考记录：</p>
+
+<div class="lfsr">
+  <div class="dff"><b>DFF0</b><span>← 反馈</span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF1</b><span></span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF2</b><span>抽头</span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF3</b><span></span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF4</b><span></span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF5</b><span></span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF6</b><span></span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF7</b><span></span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF8</b><span></span></div><span class="arw">→</span>
+  <div class="dff"><b>DFF9</b><span>输出</span></div>
+</div>
+
+<div class="two" style="margin-top:14px">
+<div>
+<h3>递推关系</h3>
+<pre><span class="c"># 每个 bit 时刻 t：</span>
+scrambler[t] = <span class="k">DFF9[t]</span> AND MASK[t]      <span class="c"># 掩码为 0 的位不扰</span>
+line_bit[t]  = frame_bit[t] XOR scrambler[t]
+
+<span class="c"># 状态更新</span>
+DFF0[t+1] = <span class="k">DFF2[t] XOR DFF9[t]</span>
+DFFk[t+1] = DFF(k-1)[t]        <span class="c"># k = 1..9</span></pre>
+<p style="font-size:13.5px;color:var(--mute)">本征多项式等价于 <code>x¹⁰ + x³ + 1</code>（Fibonacci 型，右移）。
+解扰 = 再 XOR 一次同一序列（自逆运算）。</p>
+</div>
+<div>
+<h3>MASK：哪些位不扰</h3>
+<p>把 <code>TDM_Frame</code> 的 O 列全部拉出来，mask=0 的位置是：</p>
+<ul style="font-size:13.5px">
+  <li><b>前导码</b>：第 0–7 位（8 个）</li>
+  <li><b>头部 7 个奇偶位</b>：48,49 / 72 / 84,85 / 94,95</li>
+  <li><b>数据区 73 个奇偶位</b>：从 102 起，每 24 bit 一组里末 2 位，共 32 组</li>
+</ul>
+<p style="font-size:13.5px;margin-top:10px">合计 81 位不扰。这是 spec 画法。</p>
+<p style="font-size:13.5px;margin-top:6px;color:#b45309"><b>但实测只能确定到这一步：前 8 位一定要排除在扰码外；载荷区那 73 个奇偶位必须<b>算作被扰</b>（否则去扰后的载荷不可能全零）。</b>
+头部那 7 个奇偶位（idx 48,49,72,84,85,94,95）掩不掩都能得到全零载荷、相同种子、相同 NAM 分布，两种模型对 decode 结果无差别——所以这个歧义不影响程序。</p>
+</div>
+</div>
+
+<h3 style="margin-top:22px">实测冲突：本 .vec 文件看起来<b>没有</b>解扰过 <span class="tag t-op">需你确认</span></h3>
+<p>我按你说的“数据已解扰”直接按原文读字段，结果对不上；反过来验证，证据一致指向<b>文件里仍是扰码态</b>：</p>
+<table>
+<tr><th style="width:250px">检查项</th><th style="width:130px">按“已解扰”直接读原文</th><th>去掉 PRBS 之后</th></tr>
+<tr><td>载荷 (96..1023) 非零位</td><td class="v">464 / 928（≈50%，随机）</td><td class="v"><b>0 / 928</b>（全零，静音）</td></tr>
+<tr><td>载荷能否由 10-bit PRBS 精确复现</td><td class="v">4/4 帧 100% 可复现</td><td class="v">—</td></tr>
+<tr><td>NAM / NODE / ADDRESS / DATA</td><td class="v">随相位乱跳（0..3 / 0..31 / 随机）</td><td class="v"><b>1028 帧全 NOP + 51 帧真实报文（见 §2 末尾）；数据区 928 bit 全零</b></td></tr>
+<tr><td>preamble = 00000101</td><td class="v">1079/1079</td><td class="v">1079/1079</td></tr>
+<tr><td>常数位 p87=0 / p86=1 / p41=0 / p21=0</td><td class="v">1079/1079</td><td class="v">1079/1079</td></tr>
+<tr><td><b>头部 Par 规则</b>（p83.. 奇/偶位偶校验）</td><td class="v"><b>1079/1079 通过</b></td><td class="v">1079/1079 通过</td></tr>
+</table>
+<p style="margin-top:10px">关键旁证：<b>头部奇偶校验只在“去扰后”和“原样”两种读法下都成立</b>，因为它们落在 mask=0 的位区间上；
+但<b>载荷奇偶位在原样读法下完全随机</b>（(ParO,ParE) 四种组合各占 ≈25%），只有在承认它们也被扰时才能一致。</p>
+<div class="warnnote">
+<b>所以我的判断：</b><code>Sub1Node_TDM_Rx_wbuf.vec</code> 这个文件本身是<b>扰码态</b>的原始线上数据。
+如果你那边（bus monitor 的导出流程 / FPGA 的 Rx wbuf）会先解扰再落盘，那么<b>这份 .vec 应该是没走那一步</b>，
+或者你手上还有另一份已经解扰的导出。
+<br><br>
+<b>对设计的影响只有一处</b>：decode 程序需要一个“输入是否已解扰”的开关。
+<ul style="margin:6px 0 0 0">
+  <li>开关 = <b>already-descrambled</b>（你的定义，默认）：不碰 PRBS，直接解字段。</li>
+  <li>开关 = <b>raw</b>：先按 §3 的 PRBS 去扰（种子由 CNT 相位定），再解字段。</li>
+</ul>
+这两种模式共用后面全部逻辑，只是入口多一步。请你确认默认值，以及本文件该用哪个模式跑。
+</div>
+<p style="font-size:13.5px;color:var(--mute);margin-top:12px">
+附：去扰后 4 个相位种子（DFF0→DFF9），与 CNT 一一对应：
+CNT=<code>01</code>→<code>776</code>，<code>10</code>→<code>772</code>，<code>11</code>→<code>780</code>，<code>00</code>→<code>768</code>。
+规律：高 6 位 <code>110000</code>、中间 2 位 = CNT、末 2 位 <code>00</code>。
+spec 写的预置值 <code>1011 0000 xxxx</code> 与实测不同，要问 IP 方。
+</p>
+</div>
+
+<!-- ============ 4 ============ -->
+<h2><span class="n">4</span>数据区 928 bit：TDM slot 怎么切</h2>
+
+<div class="card">
+<h3>本 capture 里的实际内容 <span class="tag t-ok">实测</span></h3>
+<p>把 928 bit 按 <code>TDM_Frame</code> 的分组方式摊开（每组的 2 个奇偶位在 spec 里紧跟在数据后面）：</p>
+<table>
+<tr><th style="width:110px">位置 A</th><th style="width:200px">字段</th><th>长度</th><th>本 capture</th></tr>
+<tr><td class="h">96:101</td><td>INIT[5:0]</td><td class="v">6</td><td class="v">000000</td></tr>
+<tr><td class="h">102:103</td><td>ParO / ParE</td><td class="v">2</td><td class="v">—</td></tr>
+<tr><td class="h">104:847</td><td><b>31 ×</b> { 16′b0 + IDn[5:0] + Par2 }</td><td class="v">744</td><td class="v">全部 0（IDn 也为 0）</td></tr>
+<tr><td class="h">848:887</td><td>保留（5 × 8′h00）</td><td class="v">40</td><td class="v">全 0</td></tr>
+<tr><td class="h">888:893</td><td>ERR[5:0]</td><td class="v">6</td><td class="v">000000</td></tr>
+<tr><td class="h">894:895</td><td>ParO / ParE</td><td class="v">2</td><td class="v">—</td></tr>
+<tr><td class="h">896:1023</td><td>保留（16 × 8′h00）</td><td class="v">128</td><td class="v">全 0</td></tr>
+</table>
+<p style="color:var(--mute);font-size:13.4px">校验：6+2+744+40+6+2+128 = <b>928</b> ✓</p>
+<div class="warnnote">
+<b>这张 TDM_Frame 分组表与下面确认的 slot 模型冲突，以 slot 模型为准。</b>
+这张表把数据区开头排成 <code>INIT[5:0] + Par2</code>，而 2026-11-25 确认的规则是
+<b>slot 0 直接从 bit 96 开始、每 slot 数据位 + 2 奇偶</b> —— 没有 INIT 这 8 bit 的前置。
+两者只在“数据区全零”时都能对上（全零时怎么切都自洽），有音频后立刻能区分。
+这里保留原表只为记录 spec 写法，不要再拿它做数据区索引。
+</div>
+
+<h3 style="margin-top:20px">slot 边界：从 bit 96 起，每格 = 数据位 + 2 bit 奇偶 <span class="tag t-ok">2026-11-25 确认</span></h3>
+<p>示意图上的 <code>adr 0..f</code> 只是编号，格子宽度不代表真实 bit 数。实际规则：</p>
+<ul>
+  <li><b>slot 0 从帧头之后的 <code>frame bit 96</code> 开始</b>，不跨帧头，也不占帧的第 0 bit。</li>
+  <li>每个 slot = <b>N 位数据 + 2 bit 奇偶（ParO/ParE）</b>，N 取 16 / 24 / 28 / 32 → slot 实际宽 <b>18 / 26 / 30 / 34</b>。</li>
+  <li>地址换算式：<code>frame bit = 96 + slot宽 × adr</code>，前 N 位是样本、末 2 位是该 slot 的奇偶。</li>
+</ul>
+<table>
+<tr><th>数据位宽</th><th>slot 实际宽</th><th>928 能放</th><th>占用 bit</th><th>帧末尾部</th><th>48k / 96k / 192k 可容纳通道</th><th>adr 15 占帧 bit</th></tr>
+<tr><td class="v">16 + 2</td><td class="v">18</td><td class="v">51</td><td class="v">918</td><td class="v">10 bit</td><td class="v">51 / 25 / 12</td><td class="v">366..383</td></tr>
+<tr><td class="v">24 + 2</td><td class="v">26</td><td class="v">35</td><td class="v">910</td><td class="v">18 bit</td><td class="v">35 / 17 / 8</td><td class="v">486..511</td></tr>
+<tr><td class="v">28 + 2</td><td class="v">30</td><td class="v">30</td><td class="v">900</td><td class="v">28 bit</td><td class="v">30 / 15 / 7</td><td class="v">546..575</td></tr>
+<tr><td class="v">32 + 2</td><td class="v">34</td><td class="v">27</td><td class="v">918</td><td class="v">10 bit</td><td class="v">27 / 13 / 6</td><td class="v">606..639</td></tr>
+</table>
+<div class="note">
+四种宽度都<b>除不尽</b> 928（18×51=918、26×35=910、30×30=900、34×27=918），帧末必然剩 10~28 bit。
+所以“格数铺满 DATA 条”只能是示意：<b>一帧的 slot 容量是固定上限，当前 TDM 模式用几个 slot 就发几个</b>，
+未用的槽位和尾部残余不承载数据。图上 96k 标 <code>*2</code>、192k 标 <code>*4</code>，指的就是
+<b>同一个 adr 编号向下占用 2 / 4 个连续 slot</b>（即 2 / 4 个样本），不是帧变短。
+<br><br>
+据此，上表“48k 可容纳通道”是<b>理论上限</b>；实际配置的 TDM2/4/8/16 只启用前若干个 adr。
+本 capture 数据区全零，从数据本身判不出启用了几路，需要看寄存器（<code>A70←0x03</code>、<code>A4F←0x01</code> 是最可疑的两笔）。
+逐帧的 slot 尺见 <code>frames_raw_50.html</code> 的 §③ / §④。
+</div>
+
+<h3 style="margin-top:20px">一个重要的实测结论：<b>这个 capture 里没有音频</b> <span class="tag t-ok">实测</span></h3>
+<p>去掉扰码之后，928 bit 数据区的<b>所有位全是 0</b> —— 全文件 1079 帧 × 928 bit = 1 001 312 bit，一个 1 都没有，
+按任何 slot 宽度切出来的 slot 也都是全零（数据位和奇偶位同为 0）。也就是说这份抓包是<b>静音 / idle 测试图样</b>。</p>
+<p><b>影响</b>：它能用来验证帧同步、SCF 头字段、头部的奇偶校验 —— 这些全部通过了；
+但<b>无法</b>验证音频抽取链路是否正确（没有真实样本可供比对）。
+数据区每个 slot 的 2 个奇偶位在“全零数据”下是<b>退化</b>的：任何 span/位序都能“通过”，
+所以奇偶算法在这份数据上测不出来，需要一份有音频内容的 log。
+这一点建议写进方案的验收条件里。</p>
+</div>
+
+<!-- ============ 5 ============ -->
+<h2><span class="n">5</span>超帧：4 帧一个循环</h2>
+
+<div class="card">
+<p>帧不是独立的，<b>4 帧组成一个超帧</b>（本 capture 共 1079 帧 = 269 个完整超帧 + 3 帧尾巴）。
+靠头里的 CNT 区分相位，而 CNT 又直接决定了扰码种子（种子数值来自上面 503 帧的扰码态文件）：</p>
+<table>
+<tr><th style="width:90px">帧序号 mod 4</th><th>CNT 实测</th><th>扰码种子</th><th>CRC-8 #1</th><th>SCF 头内容</th></tr>
+<tr><td class="v">0</td><td class="v">01</td><td class="v">776</td><td class="v">01110111</td><td>NOP（空写）</td></tr>
+<tr><td class="v">1</td><td class="v">10</td><td class="v">772</td><td class="v">10011111</td><td>NOP（空写）</td></tr>
+<tr><td class="v">2</td><td class="v">11</td><td class="v">780</td><td class="v">11000111</td><td>NOP（空写）</td></tr>
+<tr><td class="v">3</td><td class="v">00</td><td class="v">768</td><td class="v">00101111</td><td>NOP（空写）</td></tr>
+</table>
+<p>269 × 4 = 1076，剩下 F1076–1078 这 3 帧（全是 NOP），合计 <b>1079</b>，与文件长度吻合。
+CNT 在全文件里逐帧按 1→2→3→0 循环，两份副本 1079/1079 一致。</p>
+<p style="font-size:13.5px;margin-top:8px">CRC-8 #1 在这一列上正好体现了差分线性：<code>0x2F → 0x77 → 0x9F → 0xC7</code>（CNT 00→01→10→11，NAM/NODE/ADDR/DATA 全零）。
+相邻两两差分是 <code>0x58, 0xE8, 0x58</code>，且 <code>0xE8 = 0x58 ^ 0xB0</code> —— 也就是 <b>CNT 的两个 bit 在 CRC 输入流中相邻且 MSB-first</b>。
+现已完全复现：<code>CRC-8(p83:56, poly 0x07, init 0x0D, MSB-first)</code> 对这 4 个相位分别得
+<code>0x2F / 0x77 / 0x9F / 0xC7</code>，与实测逐位一致（全文件 1079/1079）。</p>
+<p style="font-size:13.5px;color:var(--mute)">为什么 CNT 要存两份：spec 的描述是主/备仲裁 —— 一份被干扰时用另一份纠正（“CNT1 有边沿错误但带 CRC 保护的 CNT2 正常 → 判定 Bus CNT = CNT2”）。本 capture 里两份 100% 一致，所以这条纠错逻辑无法被测试到。</p>
+</div>
+
+<!-- ============ 6 ============ -->
+<h2><span class="n">6</span>解码流程（我的理解，待你确认后细化）</h2>
+
+<div class="card">
+<ol>
+  <li><b>读文件 → 拼位流</b>：每行 hex → 32 bit（MSB first）→ 串成一条长 bit 串。</li>
+  <li><b>找帧界</b>：按 1024 bit 切。本文件恰好 word 对齐，帧 0 从 word 0 开始；
+      真实流里应该用 preamble <code>00000101</code> 做相关搜索来定界。</li>
+  <li><b>逐帧取头</b>：按 §2 的表取字段。按你的定义，<b>不做解扰</b>（除非开了 <code>--input=raw</code>）。
+      跑头部 4 组奇偶校验（区间 p83.. 的奇/偶位偶校验）判定该帧是否可信。</li>
+  <li><b>取数据区</b>：从 <code>frame bit 96</code> 起按 <code>bit = 96 + slot宽 × adr</code> 切 slot，
+      每个 slot 前 N 位是样本、末 2 位是奇偶 → 送 wav。</li>
+  <li><b>报表</b>：每帧一行（序号、CNT、NAM/NODE/ADDR/DATA、奇偶校验结果、报文语义），
+      再加汇总（帧数、错误帧、I2C 事务序列、音频统计）。</li>
+</ol>
+<p style="margin-top:12px"><b>还有两个输入要你定</b>：
+(1) §3 末尾那个“输入是否已解扰”的具体约定；
+(2) 928 bit → 音频样本的映射规则（slot 宽度 / 通道编排 / 位宽）。
+这两项确认之后，我就能把方案写成完整设计。</p>
+</div>
+
+<!-- ============ 7 ============ -->
+<h2><span class="n">7</span>验证状态汇总</h2>
+
+<div class="card">
+<table>
+<tr><th style="width:230px">项目</th><th style="width:120px">状态</th><th>依据 / 说明</th></tr>
+<tr><td>帧长 / 帧对齐 / 位序</td><td><span class="tag t-ok">已验证</span></td><td>34558 word → 1079 帧 + 960 bit；前导码全帧一致</td></tr>
+<tr><td>PRBS 递推关系（x¹⁰+x³+1）</td><td><span class="tag t-ok">已验证</span></td><td>载荷区 928/928 位可由单一 10-bit PRBS 精确复现（4/4 帧）</td></tr>
+<tr><td>每帧种子 ↔ CNT 对应</td><td><span class="tag t-ok">已验证</span></td><td>CNT 01/10/11/00 → 776/772/780/768</td></tr>
+<tr><td><b>本 .vec 是否已解扰</b></td><td><span class="tag t-ok">已确认</span></td><td>旧文件 <code>_new.vec</code> 是扰码态（载荷非零率 50.54%，逐位满足 PRBS 递推）；新文件 <code>_unscramble.vec</code> 数据区全 0、非零率 0.00% —— 确为解扰后。用旧文件的 PRBS 掩码（idx0..13 明文 + 其余异或）可 1079/1079 复现 RD 的解扰结果。</td></tr>
+<tr><td><b>种子的 spec 预置值</b></td><td><span class="tag t-op">有矛盾</span></td><td>spec 写 <code>0xB0‖CNT</code>，实测 <code>110000‖CNT‖00</code> —— <b>要问 IP 方</b></td></tr>
+<tr><td>SCF 头字段位置与取值</td><td><span class="tag t-ok">已验证</span></td><td>preamble / 87:86 / CNT / NAM / NODE / ADDR / DATA / VID 全部合理</td></tr>
+<tr><td><b>头部奇偶校验规则</b></td><td><span class="tag t-ok">已验证</span></td><td>累积区间 p83.. 的奇/偶位偶校验，<b>7 个 Par 位合计 7553/7553</b>；对照错位规则立刻失效</td></tr>
+<tr><td>数据区奇偶位（每 slot 2 位）</td><td><span class="tag t-sp">无法证实</span></td><td>数据位全 0 → 退化，任何 span 都“通过”。slot 规则（起点 bit 96、末 2 位=奇偶）已确认，但校验算法未测出</td></tr>
+<tr><td><b>slot 边界与位宽</b></td><td><span class="tag t-ok">已确认</span></td><td>2026-11-25 经说明确认：slot 0 从 <code>frame bit 96</code> 起，宽 = 数据位 + 2 奇偶 = 18 / 26 / 30 / 34；换算 <code>bit = 96 + 宽 × adr</code>。§4 的表与 <code>frames_raw_50.html</code> 的 slot 尺都按此实现</td></tr>
+<tr><td>CRC-8 #1（83:56 → 55:48）</td><td><span class="tag t-ok">已复现</span></td><td>
+<b>完全复现</b>：<code>C(x) = CRC-8(data = p83..p56, poly 0x07 = x⁸+x²+x+1, init 0x0D, MSB-first, 不反射, 无 augmented)</code>。<br>
+在 <code>Sub1Node_TDM_Rx_wbuf_unscramble.vec</code> 上 <b>1079/1079</b> 帧逐位相同；4 个纯 CNT 相位给出 0x2F / 0x77 / 0x9F / 0xC7，与实测一致。<br>
+<i>排查记录</i>：曾按 <code>poly 0x31</code> 试算，仅 257/1079（命中帧恰好都是 CNT=2、CRC 恒 0x9F，属退化巧合）；穷举 refin/refout、字节/位块反序、augmented、1..255 全部 poly × 256 个 init 后，唯一解是 0x07/0x0D。
+</td></tr>
+<tr><td>CRC-8 #2（45:32 → 31:24）</td><td><span class="tag t-ok">常数自洽</span></td><td><code>0x07/0x0D</code> 对全零 14 bit 输入算出 <b>0xF8</b>，与实测恒定值一致（输入恒定，故只能确认不矛盾）</td></tr>
+<tr><td>ICRC-4（22:16 → 15:12）</td><td><span class="tag t-ok">常数自洽</span></td><td><code>G(x)=x⁴+x+1, poly 0x03, init 0xD</code> 对全零 7 bit 输入算出 <b>0x6</b>，与实测恒定值一致</td></tr>
+<tr><td>ACK / Rd DATA 语义</td><td><span class="tag t-sp">无样本</span></td><td>本抓包全是主→从单向写，ACK 恒 00、VID 恒 0。规则（ACK 只看 p45:44、VID=1 时 ACK 与 Rd DATA 才有效）<b>逻辑自洽但无法检验</b>，需要一个 RW=1 且 VID=1 的应答帧</td></tr>
+<tr><td>音频数据路径</td><td><span class="tag t-op">无样本</span></td><td>数据区全 0（静音），无法验证</td></tr>
+</table>
+</div>
+
+<div class="note" style="margin-top:22px">
+<b>下一步（等你拍板）</b>：确认 §3 的输入约定 + 定下 928 bit → 音频的映射规则（§4 末尾那个问题），
+然后我把整体方案写成设计稿：模块划分、CLI 形态、输出格式、错误处理、以及拿什么验收。
+在此之前不写实现代码。
+</div>
+
+</div>
+</body>
+</html>
