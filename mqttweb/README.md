@@ -23,10 +23,14 @@ NanoPi / Odroid N2 / T440 的实时状态看板。数据来自公共 broker
 
 ## 注意
 
-- 这是 docsify 里的 **iframe 嵌入**，不是文档正文。看板是独立的 HTML 应用，
-  有自己的 CSS 和脚本——如果把 `index.html` 直接当文档路径打开（`/#/mqttweb/index.html`），
-  docsify 会把它当 Markdown 读，只剩文字。
-- `broker.emqx.io` 是匿名公开 broker，`nustpq/` 下任何人都能读。只放指标，
-  不要放凭据或隐私数据。
+> [!NOTE]
+> 这是 docsify 里的 **iframe 嵌入**，不是文档正文。看板是独立的 HTML 应用，
+> 有自己的 CSS 和脚本——如果把 `index.html` 直接当文档路径打开（`/#/mqttweb/index.html`），
+> docsify 会把它当 Markdown 读，只剩文字。
+
+> [!WARNING]
+> `broker.emqx.io` 是匿名公开 broker，`nustpq/` 下任何人都能读。只放指标，
+> 不要放凭据或隐私数据。
+
 - 看板源码在 NanoHatOLED 仓库的 `tools/nanopi/web/`，改动后把整个目录
   同步到这个 `mqttweb/` 下即可。

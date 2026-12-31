@@ -3,32 +3,50 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>TestBench Online</title>
+    <title>Test Bench Online</title>
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
-    <meta name="description" content="Description">
+    <meta name="description" content="Fortemedia SQA Tool Team 的 Test Bench 工具使用文档、Clymene FPGA 验证与 Demeter 协议资料" />
+    <meta name="theme-color" content="#2f6fdb">
     <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
     <!-- 设置浏览器图标 -->
     <link rel="icon" href="assets/img/lab.ico" type="image/x-icon" />
     <link rel="shortcut icon" href="assets/img/lab.ico" type="image/x-icon" />
-    <!-- 默认主题 -->
-    <!--link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify-themeable@0/dist/css/theme-simple-dark.css"-->
-    <link rel="stylesheet" href="assets/css/theme-simple-dark.css">
-    <link rel="stylesheet" href="assets/css/theme-simple.css">
+    <!-- 默认主题（浅色），深色主题按需启用 -->
+    <link rel="stylesheet" href="assets/css/theme-simple.css" id="theme-light">
+    <link rel="stylesheet" href="assets/css/theme-simple-dark.css" id="theme-dark" disabled>
+    <!-- 站点自定义排版与组件样式 -->
+    <link rel="stylesheet" href="assets/css/custom.css">
     <!-- MQTT 看板 iframe 容器（/mqttweb/ 页面用） -->
     <link rel="stylesheet" href="assets/css/mqtt-frame.css">
+    <script>
+        (function () {
+            var t = null;
+            try { t = localStorage.getItem('myblog-theme'); } catch (e) {}
+            if (t !== 'light' && t !== 'dark') {
+                t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-theme', t);
+            var light = document.getElementById('theme-light');
+            var dark = document.getElementById('theme-dark');
+            if (light) light.disabled = (t === 'dark');
+            if (dark) dark.disabled = (t !== 'dark');
+        })();
+    </script>
 </head>
 
 <body>
     <!-- 定义加载时候的动作 -->
     <div id="app">:smile: Please wait...  :+1:</div>
+    <!-- 深浅色切换按钮（由 assets/js/theme-toggle.js 驱动） -->
+    <button id="theme-toggle" class="theme-toggle" type="button" title="切换到深色" aria-label="切换到深色" aria-pressed="false">☾</button>
     <script>
         window.$docsify = {
             // 项目名称
-            name: 'TestBench Online',
+            name: 'Test Bench Online',
             logo: 'assets/img/logo.png',
             //nameLink: 'https://nustpq.github.io/blog/',
             nameLink: 'https://www.fortemedia.com/',
-            themeColor: '#c30aff',
+            themeColor: '#2f6fdb',
             auto2top: true,
             nativeEmoji: true,   
             
@@ -59,6 +77,14 @@
                 depth: 5,
                 hideOtherSidebarContent: true,
                 namespace: 'Docs',
+            },
+            /* 提示块配置：> [!NOTE] / [!TIP] / [!WARNING] / [!ATTENTION] */
+            'flexible-alerts': {
+                style: 'callout',
+                note: { label: '注意' },
+                tip: { label: '提示' },
+                warning: { label: '警告' },
+                attention: { label: '重要' }
             }
         }
     </script>
@@ -68,22 +94,27 @@
     <!--script src="//cdn.jsdelivr.net/npm/docsify/lib/plugins/docsify.min.js"></script-->
 
     <script src="assets/js/docsify.min.js"></script>
+    <!-- 提示块插件：支持 > [!NOTE] 等语法 -->
+    <script src="assets/js/docsify-plugin-flexible-alerts.js"></script>
     <!-- emoji表情支持 -->
     <script src="assets/js/emoji.min.js"></script>
     <!-- 图片放大缩小支持 -->
     <script src="assets/js/zoom-image.min.js"></script>
     <!-- 搜索功能支持 -->
     <script src="assets/js/search.min.js"></script>
-    <!-- 支持代码高亮json -->
-    <script src="assets/js//prism-json.min.js"></script>
+    <!-- 代码高亮（json / python） -->
+    <script src="assets/js/prism-json.min.js"></script>
+    <script src="assets/js/prism-python.min.js"></script>
     <!--在所有的代码块上添加一个简单的Click to copy按钮来允许用户从你的文档中轻易地复制代码-->
     <script src="assets/js/docsify-copy-code.js"></script>
     <script src="assets/js/vanilla-back-to-top.min.js"></script>
+    <!-- 深浅色主题切换 -->
+    <script src="assets/js/theme-toggle.js"></script>
     <!-- 回到顶部功能 -->
     <script>
         addBackToTop({
             diameter: 56,
-            backgroundColor: 'rgb(66, 185, 131)',
+            backgroundColor: '#2f6fdb',
             textColor: '#fff',
         });
     </script>

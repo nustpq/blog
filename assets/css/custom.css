@@ -1,0 +1,94 @@
+/* 站点自定义样式：中文排版、提示块、主题切换按钮。
+ * 放在 docsify 主题 CSS 之后加载，只覆盖变量和少量组件。 */
+
+/* ---------------------------------------------------------------- 排版 */
+:root {
+  --base-font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif;
+  --base-font-size: 16px;
+  --base-line-height: 1.75;
+  --content-max-width: 60em;
+  --code-font-family: "Cascadia Mono", Consolas, "SF Mono", "JetBrains Mono",
+    Menlo, Monaco, monospace;
+}
+
+.markdown-section h1,
+.markdown-section h2,
+.markdown-section h3,
+.markdown-section h4 {
+  letter-spacing: 0;
+}
+
+/* 深色主题下链接/主色略提亮，保证对比度 */
+html[data-theme="dark"] {
+  --theme-color: #6aa1ff;
+  --alert-bg: #26303a;
+  --alert-border: rgba(255, 255, 255, 0.12);
+  --table-stripe: rgba(255, 255, 255, 0.04);
+}
+
+:root {
+  --alert-bg: #f6f8fa;
+  --alert-border: rgba(0, 0, 0, 0.08);
+  --table-stripe: rgba(0, 0, 0, 0.025);
+}
+
+/* 表格：更紧凑、可横向滚动 */
+.markdown-section table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.markdown-section tbody tr:nth-child(2n) {
+  background: var(--table-stripe);
+}
+
+/* ---------------------------------------------------------------- 提示块
+ * 依赖 docsify-plugin-flexible-alerts（> [!NOTE] / [!TIP] / [!WARNING] / [!ATTENTION]） */
+.markdown-section .alert.callout {
+  background: var(--alert-bg);
+  border: 1px solid var(--alert-border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  padding: 0.85rem 1.15rem !important;
+  margin: 1.25rem 0 !important;
+}
+
+.markdown-section .alert.callout .title {
+  font-size: 0.95em;
+}
+
+/* ---------------------------------------------------------------- 主题切换 */
+.theme-toggle {
+  position: fixed;
+  right: 26px;
+  bottom: 88px;
+  z-index: 2147483646;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--mono-tint2, rgba(128, 128, 128, 0.35));
+  border-radius: 50%;
+  background: var(--base-background-color, #fff);
+  color: var(--base-color, #333);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theme-toggle:hover {
+  transform: scale(1.08);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--theme-color, #2f6fdb);
+  outline-offset: 2px;
+}
